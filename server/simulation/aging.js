@@ -24,7 +24,7 @@ function migrateBirthDates(characters, calendar) {
     let birthDate = character.birthDate;
     if (birthDate === undefined) {
       const birthday = legacyBirthday ?? Number(digest.readBigUInt64BE(0) % BigInt(date.daysPerYear)) + 1;
-      const age = legacyAge ?? 23 + digest.readUInt16BE(8) % 38;
+      const age = legacyAge ?? 21 + digest.readUInt16BE(8) % 5;
       birthDate = { year: date.year - age - (date.dayOfYear < birthday ? 1 : 0), dayOfYear: birthday };
     }
     const age = ageOnDate(birthDate, date);

@@ -3,6 +3,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {SimulationEngine}=require('../server/simulation/engine');
 const {StateManager}=require('../server/persistence/stateManager');
 const {ageOnDate}=require('../server/simulation/aging');
+const {createHash}=require('node:crypto');
 const base=require('../config/default.json');
 const config={...base,calendar:{daysPerYear:4}};
 function fixture(){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'willow-aging-'));return {dir,file:path.join(dir,'world.json')};}
@@ -13,7 +14,7 @@ test('founding residents have deterministic, varied adult ages and birthdays; pr
   try {
     const initial=new SimulationEngine(config,null,()=>0,new StateManager(file));
     const initialAges=initial.world.characters.map(c=>c.toSummary(initial.calendar).age);
-    assert.ok(initialAges.every(age=>age>=23&&age<=60));assert.ok(new Set(initialAges).size>1);
+    assert.ok(initialAges.every(age=>age>=21&&age<=25));assert.ok(new Set(initialAges).size>1);
     assert.ok(new Set(initial.world.characters.map(c=>c.birthDate.dayOfYear)).size>1);
     initial.world.characters[0].recentMemory=['remembered'];
     initial.history.record({id:'existing-event',type:'conflict',description:'Previously recorded',entities:[]});
@@ -40,6 +41,52 @@ test('founding residents have deterministic, varied adult ages and birthdays; pr
     const restored=new SimulationEngine(config,null,()=>0,new StateManager(file));
     assert.equal(restored.world.characters[0].toSummary(restored.calendar).age,42);
     assert.deepEqual(restored.world.characters.map(c=>c.birthDate),first.world.characters.map(c=>c.birthDate));
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('a fresh world has twelve deterministic founders aged 21–25 with distributed unchanged birthdays',()=>{
+  const {dir,file}=fixture();
+  try {
+    const first=new SimulationEngine(base,null,()=>0,new StateManager(file));
+    const second=new SimulationEngine(base,null,()=>0,new StateManager(file));
+    const founders=first.world.characters;
+    assert.equal(founders.length,12);
+    const ages=founders.map(c=>c.toSummary(first.calendar).age);
+    assert.ok(ages.every(age=>age>=21&&age<=25));
+    assert.ok(new Set(ages).size>1);
+    assert.deepEqual(founders.map(c=>c.birthDate),second.world.characters.map(c=>c.birthDate));
+    const birthdays=founders.map(c=>c.birthDate.dayOfYear);
+    assert.ok(birthdays.every(day=>day>=1&&day<=12));
+    assert.ok(new Set(birthdays).size>=4);
+    for(const char of founders){
+      const digest=createHash('sha256').update(char.id).digest();
+      assert.equal(char.birthDate.dayOfYear,Number(digest.readBigUInt64BE(0)%12n)+1);
+    }
+    const birthDates=structuredClone(founders.map(c=>c.birthDate));
+    first.save();
+    const restored=new SimulationEngine(base,null,()=>0,new StateManager(file));
+    assert.deepEqual(restored.world.characters.map(c=>c.birthDate),birthDates);
+    assert.deepEqual(restored.world.characters.map(c=>c.toSummary(restored.calendar).age),ages);
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('saved birth dates for older residents and newborns survive restarts unchanged',()=>{
+  const {dir,file}=fixture();
+  try {
+    let engine=new SimulationEngine(base,null,()=>0,new StateManager(file));
+    const [older,newborn]=engine.world.characters;
+    older.birthDate={year:-49,dayOfYear:1};
+    newborn.birthDate={year:1,dayOfYear:1};
+    const dates=[{...older.birthDate},{...newborn.birthDate}];
+    assert.equal(older.toSummary(engine.calendar).age,50);
+    assert.equal(newborn.toSummary(engine.calendar).age,0);
+    engine.save();
+    for(let i=0;i<2;i++){
+      engine=new SimulationEngine(base,null,()=>0,new StateManager(file));
+      assert.deepEqual(engine.world.characters.slice(0,2).map(c=>c.birthDate),dates);
+      assert.deepEqual(engine.world.characters.slice(0,2).map(c=>c.toSummary(engine.calendar).age),[50,0]);
+      engine.save();
+    }
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
 
