@@ -10,6 +10,7 @@ class InteractionManager {
 
   updateRelationship(charA, charB, action) {
     if(!charA||!charB||isInfant(charA)||isInfant(charB))return;
+    if(['flirt','confess'].includes(action)&&this.family?.prohibited(charA,charB))return;
     const adultInteraction=isAdult(charA)&&isAdult(charB);
     if(!adultInteraction&&!['chat','greet','gift','comfort','apologize','forgive'].includes(action))return;
     this.ensureRelationship(charA, charB);
@@ -93,8 +94,9 @@ class InteractionManager {
     }
 
     // Update derived tags
-    relA.tag = this.getTag(relA);
-    relB.tag = this.getTag(relB);
+    const familyTags = new Set(['parent', 'child', 'sibling']);
+    if (!familyTags.has(relA.tag)) relA.tag = this.getTag(relA);
+    if (!familyTags.has(relB.tag)) relB.tag = this.getTag(relB);
 
     // Backwards compat: compute level from multi-dimensional scores
     relA.level = this.computeLevel(relA);

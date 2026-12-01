@@ -411,6 +411,10 @@ class DramaEngine {
 
   createStoryline(type, config, tick, continuation = []) {
     if (this.activeStorylines.length >= DRAMA_RULES.maxActiveStorylines) return null;
+    if(type==='love_triangle'&&this.family){
+      const participants=config.participants.map(id=>this.world.characters.find(c=>c.id===id));
+      if(participants.some((a,i)=>a&&participants.slice(i+1).some(b=>b&&this.family.prohibited(a,b))))return null;
+    }
     const now = this.simulationMinute();
     if (!this.isReady(config.participants, now, continuation)) return null;
     const category = type === 'love_triangle' || type === 'forbidden_friendship' ? 'romance' : 'conflict';

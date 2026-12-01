@@ -56,7 +56,7 @@ class Partnerships {
   partnerOf(id) { const p=this.byCharacter.get(id);return p ? p.partners.find(other=>other!==id) : null; }
   eligible(a,b) {
     if(!a||!b||!isAdult(a)||!isAdult(b)||a.id===b.id||!this.world.characters.includes(a)||!this.world.characters.includes(b)||
-        !a.birthDate||!b.birthDate||this.byCharacter.has(a.id)||this.byCharacter.has(b.id)||related(a,b,[...this.world.characters,...(this.world.deceased||[])]))return false;
+        !a.birthDate||!b.birthDate||this.byCharacter.has(a.id)||this.byCharacter.has(b.id)||(this.family?this.family.prohibited(a,b):related(a,b,[...this.world.characters,...(this.world.deceased||[])])))return false;
     const date=this.calendar.current();
     return ageOnDate(a.birthDate,date)>=MIN_AGE&&ageOnDate(b.birthDate,date)>=MIN_AGE&&
       this.world.time.day >= (this.cooldowns[a.id]||0)&&this.world.time.day >= (this.cooldowns[b.id]||0);

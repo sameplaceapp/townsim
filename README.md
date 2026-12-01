@@ -597,3 +597,24 @@ fixture_pid=$!
 ```
 
 Choose a different absolute path if the fixture exists. Open `http://127.0.0.1:3017` in Chromium and inspect elderly Alice, her spouse Bob, and their dependent Robin. Run `kill -USR1 "$fixture_pid"` once and wait for confirmation. The isolated test uses a 100% birthday probability: Alice dies at age 80, the active population falls, Bob's profile shows Widowed, and Robin remains in their household. Filter History to Death and select Alice to see her remembered profile, family, death date and events; there is no Follow button. Stop with `kill -TERM "$fixture_pid"`, restart the same `serve` command, and check that Bob and Alice's history remain. Stop the restarted server with Ctrl+C. This fixture is paused, localhost-only, uses no AI, refuses to overwrite an existing save and does not access real world data.
+
+### Multigenerational family relationships
+
+Family connections are derived from the existing `parentIds` and marriage records, including deceased residents. They are not stored as a second family tree. The resolver identifies parents, children, full and half-siblings, grandparents, grandchildren, aunts or uncles, nieces or nephews, first cousins, spouses and former spouses. If only one parent is known for a sibling pair, it reports `sibling` rather than guessing full or half. Names such as `aunt_uncle` are gender-neutral because the existing character data does not record gender.
+
+Step-parents, stepchildren and step-siblings are derived from a biological parent's marriage and carry that marriage's status, including divorce or widowhood. A former step relationship is inferred only when the child had been born by the end of the marriage. A child born after a divorce is not assigned a former step-parent. Missing historical people remain identifiable by ID with an `unknown` status. Parentage validation rejects self-parenting, duplicate identities and ancestry cycles before loading or saving a world; it does not change or invent birth and marriage history.
+
+Romantic partnerships, marriages, reproduction and romantic actions are blocked between direct biological ancestors or descendants at any generation, siblings, aunts or uncles and their nieces or nephews, and first cousins, including half-relatives. Existing explicit parent, child and sibling relationship tags are also respected when parentage is missing. Step-relatives are identified separately and are not automatically subject to these biological restrictions. Family membership does not create friendship scores: residents continue to develop or change relationships through existing interactions. No AI is required.
+
+For an active or deceased resident, `GET /api/family/<id>` returns derived connections, their lineage, current or former marriage status where applicable, and whether biological romance is prohibited. `GET /api/family/<id>/compatibility/<other-id>` returns the biological restriction for a pair; other existing age, relationship and eligibility checks still apply. These endpoints are part of the same private game interface as the rest of the API.
+
+To inspect a disposable three-generation fixture without touching a real save or starting a server:
+
+```sh
+node scripts/family-demo.js create /tmp/willowbrook-family-check.json
+node scripts/family-demo.js inspect /tmp/willowbrook-family-check.json carol
+node scripts/family-demo.js inspect /tmp/willowbrook-family-check.json grace
+node scripts/family-demo.js inspect /tmp/willowbrook-family-check.json alice
+```
+
+Choose a different absolute path if the fixture exists. Carol's output should include Dave as a full sibling, Emma as a half-sibling, Henry as a former spouse, Leo as her current spouse, and Mia and Theo as current and former stepchildren. Grace's output includes deceased grandparent Alice, cousin Ivy, and step-sibling Mia. Biological relatives are marked as prohibited for romance. The `inspect` commands reload the saved fixture to verify persistence. The fixture uses no LLM and refuses to overwrite an existing file.

@@ -37,7 +37,7 @@ class Reproduction {
   reason(p){
     const day=this.world.time.day, people=p.partners.map(id=>this.world.characters.find(c=>c.id===id)),[a,b]=people;
     if(!a||!b||!isAdult(a)||!isAdult(b))return 'missing or dependent parent';
-    if(related(a,b,[...this.world.characters,...(this.world.deceased||[])]))return 'close biological relatives';
+    if(this.family?this.family.prohibited(a,b):related(a,b,[...this.world.characters,...(this.world.deceased||[])]))return 'close biological relatives';
     const roles=people.map(role);if(!roles.includes('gestational')||!roles.includes('other'))return 'incompatible reproductive roles';
     const ages=people.map(c=>ageOnDate(c.birthDate,this.calendar.current()));
     if(ages.some((age,i)=>age<this.config.minAge||age>(roles[i]==='gestational'?this.config.maxGestationalAge:this.config.maxOtherAge)))return 'age outside eligible range';
@@ -77,6 +77,7 @@ class Reproduction {
     if(this.households.occupancy(household.residenceId)>=this.households.capacity(household.residenceId)){this.deferred[p.id]='housing capacity';return;}
     const id=`child:${p.id.slice('pregnancy:'.length)}`;
     if(this.world.characters.some(c=>c.id===id)){this.pending=this.pending.filter(x=>x!==p);return;}
+    if(this.world.deceased?.some(c=>c.id===id))throw new Error('A deceased resident already has this child ID');
     if(this.history.get(`birth:${id}`))throw new Error('Birth history exists without the corresponding child; refusing to duplicate it');
     const names=['Alex','Amelia','Avery','Eli','Ella','Finn','Hazel','Jamie','Jules','Maya','Milo','Nora','Olive','Owen','Rowan','Sam','Theo','Willow'];
     const digest=hash(id,'name'),name=names[digest.readUInt32BE(0)%names.length];

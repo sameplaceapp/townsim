@@ -20,6 +20,7 @@ const { Households } = require('./households');
 const { Reproduction } = require('./reproduction');
 const { Development, isAdult, isInfant } = require('./development');
 const { Mortality } = require('./mortality');
+const { FamilyGraph } = require('./family');
 
 class SimulationEngine {
   constructor(config, wss, now = () => performance.now(), stateManager = new StateManager()) {
@@ -69,9 +70,13 @@ class SimulationEngine {
     this.partnerships = new Partnerships(this.world, this.calendar, this.history, savedState?.partnerships);
     this.marriages = new Marriages(this.world, this.calendar, this.history, this.partnerships, savedState?.marriages);
     this.partnerships.marriages = this.marriages;
+    this.family = new FamilyGraph(this.world, this.marriages, this.calendar);
+    this.partnerships.family = this.family;
+    this.marriages.family = this.family;
     this.households = new Households(this.world, this.worldId, this.calendar, this.history, this.partnerships, savedState?.households);
     this.partnerships.households = this.households;
     this.reproduction = new Reproduction(this.world, this.calendar, this.history, this.partnerships, this.households, config.reproduction, savedState?.reproduction);
+    this.reproduction.family = this.family;
     this.mortality = new Mortality(this, config.mortality);
     this.calendar.on('day', date => this.development.dayStarted(date));
     this.calendar.on('day', date => recordBirthdayMilestones(this.world.characters, this.historyIntegration, date));
@@ -88,6 +93,7 @@ class SimulationEngine {
     this.scheduler = new Scheduler(config);
     this.interactions = new InteractionManager();
     this.dramaEngine = new DramaEngine(this.world);
+    this.dramaEngine.family = this.family;
     this.llmBatcher = new LLMBatcher(config, this.world, this.stats);
 
     // Wire drama engine into subsystems
@@ -96,6 +102,7 @@ class SimulationEngine {
     this.interactions.partnerships = this.partnerships;
     this.interactions.marriages = this.marriages;
     this.interactions.households = this.households;
+    this.interactions.family = this.family;
     this.dramaEngine.historyIntegration = this.historyIntegration;
     this.llmBatcher.promptBuilder.dramaEngine = this.dramaEngine;
 
@@ -341,6 +348,10 @@ class SimulationEngine {
             if (targetChar && !isAdult(targetChar) && !['chat','greet','gift','comfort','apologize','forgive'].includes(result.action.type)) {
               result.action = {type:'idle'}; result.say = null; result.think = null; result.emotion = null;
             }
+            if (targetChar && ['flirt','confess'].includes(result.action.type) && this.family.prohibited(result.character,targetChar)) {
+              result.action = this.dramaEngine.canInteract(result.character,targetChar) ? {type:'chat',target:targetChar.id} : {type:'idle'};
+              result.say = null; result.think = null; result.emotion = null;
+            }
             if (!this.dramaEngine.allowAction(result.character, targetChar, result.action.type)) {
               result.action = this.dramaEngine.canInteract(result.character, targetChar)
                 ? { type: 'chat', target: targetChar.id } : { type: 'idle' };
@@ -526,6 +537,8 @@ class SimulationEngine {
   }
 
   save() {
+    // Validate direct parentage before writing; derived relationships are not saved.
+    this.family.rebuild();
     // Save drama state alongside world state
     const worldData = this.world.toJSON();
     worldData.version = 1;
@@ -578,6 +591,7 @@ class SimulationEngine {
       });
     }
     if (saved.activityLog) this.world.activityLog = saved.activityLog;
+    if (this.family) this.family.rebuild();
   }
 }
 
