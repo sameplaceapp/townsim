@@ -15,7 +15,12 @@ router.get('/characters', (req, res) => {
 router.get('/character/:id', (req, res) => {
   const engine = req.app.get('engine');
   const char = engine.world.characters.find(c => c.id === req.params.id);
-  if (!char) return res.status(404).json({ error: 'Character not found' });
+  if (!char) {
+    const deceased=engine.world.deceased?.find(c=>c.id===req.params.id);
+    if(!deceased)return res.status(404).json({ error: 'Character not found' });
+    const milestones=engine.history.query({entity:deceased.id,kind:'character',order:'desc',limit:20}).events;
+    return res.json({...deceased,age:deceased.ageAtDeath,birthday:deceased.birthDate?.dayOfYear,spouseId:deceased.spouseAtDeath,partnerId:deceased.partnerAtDeath,householdResidenceId:deceased.home,maritalStatus:deceased.maritalStatusAtDeath||'never_married',milestones});
+  }
   res.json({...char.toDetail(engine.calendar),partnerId:engine.partnerships.partnerOf(char.id),...engine.marriages.info(char.id),...engine.getHousingSummary(char.id),household:engine.households.info(char.id)});
 });
 

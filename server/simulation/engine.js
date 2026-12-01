@@ -19,6 +19,7 @@ const { Marriages } = require('./marriages');
 const { Households } = require('./households');
 const { Reproduction } = require('./reproduction');
 const { Development, isAdult, isInfant } = require('./development');
+const { Mortality } = require('./mortality');
 
 class SimulationEngine {
   constructor(config, wss, now = () => performance.now(), stateManager = new StateManager()) {
@@ -59,6 +60,10 @@ class SimulationEngine {
     migrateBirthDates(this.world.characters, this.calendar);
     this.townStatistics = new TownStatistics(savedState?.townStatistics);
     this.history = new WorldHistory(this.world, savedState?.history);
+    for(const person of this.world.deceased){
+      const event=this.history.get(person.deathEventId);
+      if(!event||event.type!=='death'||event.metadata.characterId!==person.id||event.metadata.ageAtDeath!==person.ageAtDeath||event.time.day!==person.diedAt.day||event.time.hour!==person.diedAt.hour||event.time.minute!==person.diedAt.minute)throw new Error('Deceased resident has inconsistent death history');
+    }
     this.development = new Development(this.world, this.calendar, this.history, config.lifecycle, savedState?.development);
     this.historyIntegration = new HistoricalEventIntegration(this.history, savedState?.historyIntegration);
     this.partnerships = new Partnerships(this.world, this.calendar, this.history, savedState?.partnerships);
@@ -67,11 +72,13 @@ class SimulationEngine {
     this.households = new Households(this.world, this.worldId, this.calendar, this.history, this.partnerships, savedState?.households);
     this.partnerships.households = this.households;
     this.reproduction = new Reproduction(this.world, this.calendar, this.history, this.partnerships, this.households, config.reproduction, savedState?.reproduction);
+    this.mortality = new Mortality(this, config.mortality);
     this.calendar.on('day', date => this.development.dayStarted(date));
     this.calendar.on('day', date => recordBirthdayMilestones(this.world.characters, this.historyIntegration, date));
     this.calendar.on('day', date => this.partnerships.prune(date.absoluteDay));
     this.calendar.on('day', date => this.marriages.prune(date.absoluteDay));
     this.calendar.on('day', date => this.households.dayStarted(date.absoluteDay));
+    this.calendar.on('day', date => this.mortality.dayStarted(date));
     this.calendar.on('day', date => this.reproduction.dayStarted(date.absoluteDay));
 
     // Initialize subsystems
@@ -506,10 +513,15 @@ class SimulationEngine {
     worldData.households = this.households.toJSON();
     worldData.reproduction = this.reproduction.toJSON();
     worldData.development = this.development.toJSON();
+    worldData.deceased = this.world.deceased;
     this.stateManager.saveRaw(worldData);
   }
 
   restoreState(saved) {
+    if(saved.deceased!==undefined){
+      if(!Array.isArray(saved.deceased)||saved.deceased.some(c=>!c||typeof c.id!=='string'||!c.deceased||!c.diedAt||!Number.isSafeInteger(c.ageAtDeath))||new Set(saved.deceased.map(c=>c.id)).size!==saved.deceased.length||saved.deceased.some(c=>saved.characters.some(living=>living.id===c.id)))throw new Error('Invalid deceased resident archive');
+      this.world.deceased=structuredClone(saved.deceased);
+    }
     this.world.tick = saved.tick;
     const progress = saved.timingProgress || {};
     this.minuteProgress = Math.max(0, Math.min(Number(progress.minute) || 0, this.config.simulation.minuteInterval - 0.001));

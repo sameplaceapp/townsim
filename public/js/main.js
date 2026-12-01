@@ -5,6 +5,8 @@
   // State
   let worldState = null;
   let characters = [];
+  const rememberedCharacters = new Map();
+  const profileCharacters = () => [...characters, ...rememberedCharacters.values()];
   let currentTick = 0;
   let phase = 'morning';
   let clock = { day: 1, hour: 6, minute: 0 };
@@ -46,28 +48,34 @@
 
   // Selection handler (shared between canvas click and list click)
   function selectCharById(charId) {
+    ui.allowMissingSelection = !!charId && rememberedCharacters.has(charId) && !characters.some(c => c.id === charId);
     for (const char of characters) char._selected = false;
     if (charId) {
       const char = characters.find(c => c.id === charId);
       if (char) char._selected = true;
     }
     ui.selectCharacter(charId);
-    ui.updateCharacterPanel(characters, currentTick);
+    ui.updateCharacterPanel(profileCharacters(), currentTick);
     ui.updateCharacterList(characters);
   }
 
   // Wire up list click callback
   ui.onSelectCallback = selectCharById;
 
-  ui.onDirectorySelect = function (charId) {
-    const char = characters.find(c => c.id === charId);
+  ui.onDirectorySelect = async function (charId) {
+    let char = characters.find(c => c.id === charId) || rememberedCharacters.get(charId);
+    if (!char) {
+      try { const response=await fetch(`/api/character/${encodeURIComponent(charId)}`);if(!response.ok)return;char=await response.json();if(char.deceased)rememberedCharacters.set(charId,char); }
+      catch { return; }
+    }
     if (!char) return;
-    if (followTargetId && followTargetId !== charId) {
+    if (followTargetId && (followTargetId !== charId || char.deceased)) {
       followTargetId = null;
       ui.followingCharId = null;
     }
     const pos = char.pos;
-    if (pos) camera.centerOn(pos.x + 0.5, pos.y + 0.5);
+    ui.allowMissingSelection = !!char.deceased;
+    if (pos && !char.deceased) camera.centerOn(pos.x + 0.5, pos.y + 0.5);
     selectCharById(charId);
   };
 
@@ -209,11 +217,11 @@
         ui.updateSimulationStatus(data.timing, characters.length);
         if (data.log || data.activityLog) ui.updateLog(data.log || data.activityLog);
         if (data.drama) ui.updateDrama(data.drama, characters);
-        history.setCharacters(characters);
+        history.setCharacters(profileCharacters());
         welcome.setCharacters(characters);
         welcome.observe(data.visitMarker);
         ui.updateCharacterList(characters);
-        ui.updateCharacterPanel(characters, currentTick);
+        ui.updateCharacterPanel(profileCharacters(), currentTick);
       }
     };
 

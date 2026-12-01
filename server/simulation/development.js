@@ -44,6 +44,7 @@ class Development {
       if(migrating&&stage==='teen')this.developTrait(char,'child');
       this.developTrait(char,stage);
     }else if(stage==='adult'&&previous!=='adult'&&previous!==undefined){
+      delete char.caregiverId;delete char.careArrangement;
       if(migrating){this.developTrait(char,'child');this.developTrait(char,'teen');}
       char.job='unassigned';char.workplace=null;char.schedule={6:'wake_up',20:'go_home',22:'sleep'};
       char.activity='idle';char.activityData={ticksRemaining:0};char.path=[];char.walking=false;

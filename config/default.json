@@ -18,6 +18,12 @@
     "teenAge": 13,
     "adultAge": 18
   },
+  "mortality": {
+    "minAge": 65,
+    "baseAnnualChance": 0.03,
+    "annualIncrease": 0.012,
+    "maxAnnualChance": 0.45
+  },
   "reproduction": {
     "minAge": 20,
     "maxGestationalAge": 45,

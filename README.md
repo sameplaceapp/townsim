@@ -579,3 +579,21 @@ node scripts/personality-demo.js inspect /tmp/willowbrook-personality-check.json
 ```
 
 Choose a different absolute path if the fixture exists. The command creates five controlled births from Alice (cheerful, artistic) and Bob (kind, cautious), then prints each child's traits and whether they match Alice, Bob, or variation. The second command reloads the saved fixture and prints the same recorded results. This fixture directly triggers births for testing; normal family planning and population limits are unchanged. It does not start a server or use an LLM and refuses to overwrite an existing save.
+
+### Natural mortality and remembrance
+
+Natural mortality is checked once per simulated birthday. By default there is no natural mortality before age 65; at 65 the annual chance is 3%, rising by 1.2 percentage points per additional year and capped at 45%. Each resident and year have a repeatable independent outcome, so people have varied lifespans without a fixed death age. The model uses the simulation calendar, respects pause and speed, and does not require AI. It does not simulate disease, accidents or violence.
+
+For Docker deployments, `MORTALITY_MIN_AGE`, `MORTALITY_BASE_ANNUAL_CHANCE`, `MORTALITY_ANNUAL_INCREASE`, and `MORTALITY_MAX_ANNUAL_CHANCE` override the defaults in `config/default.json`. Probabilities must be between 0 and 1, and the minimum age must be at least 18. Set the base, increase and maximum to 0 to disable new natural deaths. Changing these values changes future checks; it does not restore deceased residents.
+
+A deceased resident is removed from the active population and kept in the world save with their identity, family, personality, age and date of death. Deaths appear in History and can be selected to open a remembered profile; they also become eligible for welcome-back summaries. Their spouse becomes widowed, and the remaining household stays intact. A dependent is associated with a surviving adult in the household when possible; otherwise the existing home remains under community care until a later guardianship system is available. A pending pregnancy ends if its gestational parent dies; if the other parent dies, it may continue and the child's biological link is preserved. Population charts record the change at the next completed-day observation. Older versions cannot preserve the archive or widowed marriage state; keep a separate backup before upgrading or rolling back.
+
+To test without touching a real world, run from the repository:
+
+```sh
+node scripts/mortality-demo.js create /tmp/willowbrook-mortality-check.json
+node scripts/mortality-demo.js serve /tmp/willowbrook-mortality-check.json &
+fixture_pid=$!
+```
+
+Choose a different absolute path if the fixture exists. Open `http://127.0.0.1:3017` in Chromium and inspect elderly Alice, her spouse Bob, and their dependent Robin. Run `kill -USR1 "$fixture_pid"` once and wait for confirmation. The isolated test uses a 100% birthday probability: Alice dies at age 80, the active population falls, Bob's profile shows Widowed, and Robin remains in their household. Filter History to Death and select Alice to see her remembered profile, family, death date and events; there is no Follow button. Stop with `kill -TERM "$fixture_pid"`, restart the same `serve` command, and check that Bob and Alice's history remain. Stop the restarted server with Ctrl+C. This fixture is paused, localhost-only, uses no AI, refuses to overwrite an existing save and does not access real world data.

@@ -37,7 +37,7 @@ class Reproduction {
   reason(p){
     const day=this.world.time.day, people=p.partners.map(id=>this.world.characters.find(c=>c.id===id)),[a,b]=people;
     if(!a||!b||!isAdult(a)||!isAdult(b))return 'missing or dependent parent';
-    if(related(a,b,this.world.characters))return 'close biological relatives';
+    if(related(a,b,[...this.world.characters,...(this.world.deceased||[])]))return 'close biological relatives';
     const roles=people.map(role);if(!roles.includes('gestational')||!roles.includes('other'))return 'incompatible reproductive roles';
     const ages=people.map(c=>ageOnDate(c.birthDate,this.calendar.current()));
     if(ages.some((age,i)=>age<this.config.minAge||age>(roles[i]==='gestational'?this.config.maxGestationalAge:this.config.maxOtherAge)))return 'age outside eligible range';
@@ -49,7 +49,7 @@ class Reproduction {
     if(this.households.occupancy(household.residenceId)+reserved>=this.households.capacity(household.residenceId))return 'housing capacity';
     if(this.pending.some(x=>x.parents.some(id=>p.partners.includes(id))))return 'already expecting';
     if(people.some(c=>day-(this.lastBirth[c.id]||-Infinity)<this.config.birthCooldownDays))return 'birth cooldown';
-    if(people.some(c=>this.world.characters.filter(child=>child.parentIds?.includes(c.id)).length>=this.config.maxChildren))return 'family size limit';
+    if(people.some(c=>[...this.world.characters,...(this.world.deceased||[])].filter(child=>child.parentIds?.includes(c.id)).length>=this.config.maxChildren))return 'family size limit';
     if(this.world.characters.length+this.pending.length>=this.config.maxPopulation)return 'population limit';
     if(this.recentBirths.length+this.pending.length>=this.config.maxBirthsPerYear)return 'birth rate limit';
     const traits=people.flatMap(c=>c.personality||[]),preference=hash(...p.partners.slice().sort(),'family')[0];
@@ -81,11 +81,12 @@ class Reproduction {
     const names=['Alex','Amelia','Avery','Eli','Ella','Finn','Hazel','Jamie','Jules','Maya','Milo','Nora','Olive','Owen','Rowan','Sam','Theo','Willow'];
     const digest=hash(id,'name'),name=names[digest.readUInt32BE(0)%names.length];
     const date=this.calendar.current(),building=this.world.buildings[household.residenceId];
-    const inheritance=inheritPersonality(id,p.parents.map(parentId=>this.world.characters.find(c=>c.id===parentId)));
+    const inheritance=inheritPersonality(id,p.parents.map(parentId=>[...this.world.characters,...(this.world.deceased||[])].find(c=>c.id===parentId)));
     const child=new Character({id,name,job:'dependent',personality:[...inheritance.traits],home:household.residenceId,color:'#e9c9a0',birthDate:{year:date.year,dayOfYear:date.dayOfYear}}, {x:building.door[0],y:building.door[1]});
     child.parentIds=[...p.parents];child.lifecycle='infant';child.workplace=null;child.schedule={};child.activity='sleep';child.location=household.residenceId;child.inside=true;
     this.history.record({id:`birth:${id}`,type:'birth',description:`${name} was born`,entities:[{kind:'character',id},...p.parents.map(id=>({kind:'character',id})),{kind:'building',id:household.residenceId}],metadata:{childId:id,parentIds:[...p.parents],householdId:household.id,pregnancyId:p.id,personalityInheritance:inheritance}});
     this.world.characters.push(child);household.members.push(id);this.households.byMember.set(id,household);
+    for(const parentId of p.parents){const deceased=this.world.deceased?.find(c=>c.id===parentId);if(deceased&&!deceased.childrenIds.includes(id))deceased.childrenIds.push(id);}
     for(const parentId of p.parents)this.lastBirth[parentId]=this.world.time.day;
     this.recentBirths.push(this.world.time.day);this.pending=this.pending.filter(x=>x!==p);
   }
