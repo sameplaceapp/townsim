@@ -112,7 +112,7 @@ class Marriages {
     const day=this.world.time.day;
     if(day-p.startedDay<MARRIAGE_WAIT||!a.birthDate||!b.birthDate||
        ageOnDate(a.birthDate,this.calendar.current())<18||ageOnDate(b.birthDate,this.calendar.current())<18||
-       related(a,b,[...this.world.characters,...(this.world.deceased||[])])||!strong(a,b)) {delete this.intent[p.id];return;}
+       (this.family?this.family.prohibited(a,b):related(a,b,[...this.world.characters,...(this.world.deceased||[])]))||!strong(a,b)) {delete this.intent[p.id];return;}
     if(!['flirt','confess','comfort','gift'].includes(action))return;
     const pastCount=(this.past.get(a.id)?.length||0)+(this.past.get(b.id)?.length||0);
     if(!willingToMarry(a,b,pastCount))return;

@@ -12,6 +12,19 @@ router.get('/characters', (req, res) => {
   res.json(chars);
 });
 
+router.get('/family/:id/compatibility/:otherId', (req, res) => {
+  const family=req.app.get('engine').family;family.ensureFresh();
+  const a=family.person(req.params.id),b=family.person(req.params.otherId);
+  if(!a||!b)return res.status(404).json({error:'Character not found'});
+  res.json({characters:[a.id,b.id],romanceProhibited:family.prohibited(a,b)});
+});
+
+router.get('/family/:id', (req, res) => {
+  const data=req.app.get('engine').family.connections(req.params.id);
+  if(!data)return res.status(404).json({error:'Character not found'});
+  res.json(data);
+});
+
 router.get('/character/:id', (req, res) => {
   const engine = req.app.get('engine');
   const char = engine.world.characters.find(c => c.id === req.params.id);
