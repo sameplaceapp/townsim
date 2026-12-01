@@ -459,7 +459,7 @@ Open `http://127.0.0.1:3017` in Chromium. The isolated fixture begins paused at 
 
 ### Ages and birthdays
 
-A resident's age is derived from their saved `birthDate` (calendar year and day of year) and the current simulation date. Years before the town's Year 1 can be zero or negative, allowing founding adults without changing the town calendar. Age is not stored as a separate changing number. The character profile shows age and birthday; `/api/characters` and `/api/character/<id>` also return them.
+A resident's age is derived from their saved `birthDate` (calendar year and day of year) and the current simulation date. Founding residents in a new world start between ages 21 and 25, determined by their IDs. Years before the town's Year 1 can be zero or negative, allowing founding adults without changing the town calendar. Age is not stored as a separate changing number. The character profile shows age and birthday; `/api/characters` and `/api/character/<id>` also return them.
 
 For an older world, residents without a birth date receive deterministic, varied adult ages and birthdays based on their existing IDs and the world's saved year length. Existing valid `age` and `birthday` fields are used when present and converted into the single birth date. Existing valid birth dates are retained. Invalid or conflicting prior age information stops startup rather than being silently overwritten. The migration becomes durable on the next successful world save; as with other unsaved changes, an abrupt crash before saving can lose it. It does not alter residents' relationships, personalities, jobs, or memories.
 
