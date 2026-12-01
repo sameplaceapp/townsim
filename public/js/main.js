@@ -30,14 +30,26 @@
   const renderer = new Renderer(bgCanvas, fgCanvas, camera, TILE_SIZE);
   const interpolator = new Interpolator();
   const ui = new UI();
-  const townStatistics = new TownStatisticsPanel(() => history.close(false));
+  const townStatistics = new TownStatisticsPanel(() => { history.close(false); familyTree.close(false); });
   const welcome = new WelcomeBack(() => history.open());
   const history = new HistoryPanel(id => {
     document.getElementById('character-tray').classList.remove('collapsed');
     document.getElementById('character-tray').classList.add('active-mobile');
     ui.onDirectorySelect(id);
   });
-  history.onOpen = () => townStatistics.close(false);
+  const familyTree = new FamilyTree({
+    onOpen: () => { history.close(false); townStatistics.close(false); },
+    onProfile: id => {
+      document.getElementById('character-tray').classList.remove('collapsed');
+      document.getElementById('character-tray').classList.add('active-mobile');
+      ui.onDirectorySelect(id);
+    },
+    onHistory: id => {
+      history.category.value='';history.from.value='';history.to.value='';history.character.value=id;history.open();
+    }
+  });
+  ui.onFamilyTree = id => familyTree.open(id);
+  history.onOpen = () => { townStatistics.close(false); familyTree.close(false); };
 
   function parseClock(timeString) {
     const m = /Day\s+(\d+)\s+(\d+):(\d+)/.exec(timeString || '');

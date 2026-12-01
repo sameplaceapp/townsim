@@ -19,6 +19,17 @@ router.get('/family/:id/compatibility/:otherId', (req, res) => {
   res.json({characters:[a.id,b.id],romanceProhibited:family.prohibited(a,b)});
 });
 
+router.get('/family/:id/tree', (req, res) => {
+  const {group='core',offset='0',limit='8',revision}=req.query;
+  if(typeof group!=='string'||typeof offset!=='string'||!/^\d+$/.test(offset)||typeof limit!=='string'||!/^\d+$/.test(limit)||(revision!==undefined&&(typeof revision!=='string'||!/^\d+:\d+:\d+:[a-f0-9]{12}$/.test(revision))))return res.status(400).json({error:'Invalid family tree page'});
+  try {
+    const result=req.app.get('engine').family.treePage(req.params.id,group,Number(offset),Number(limit));
+    if(!result)return res.status(404).json({error:'Character not found'});
+    if(revision!==undefined&&revision!==result.revision)return res.status(409).json({error:'Family records changed; refresh the tree'});
+    res.json(result);
+  } catch(err){if(err instanceof TypeError)return res.status(400).json({error:'Invalid family tree page'});throw err;}
+});
+
 router.get('/family/:id', (req, res) => {
   const data=req.app.get('engine').family.connections(req.params.id);
   if(!data)return res.status(404).json({error:'Character not found'});

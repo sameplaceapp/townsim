@@ -29,6 +29,7 @@ class UI {
     this.onSelectCallback = null;
     this.onDirectorySelect = null;
     this.onFollowCallback = null;
+    this.onFamilyTree = null;
     this.notifications = new NotificationManager();
     this._lastLogEntries = null;
     this._drama = { activeStorylines: [], resolvedStorylines: [] };
@@ -401,6 +402,7 @@ class UI {
     this.charDetailEl.innerHTML = `
       <div class="char-detail-nav">
         <button class="back-btn" id="detail-back">&larr; All</button>
+        <button class="back-btn" id="detail-family" type="button">Family tree</button>
         ${char.deceased?'':`<button class="follow-btn${isFollowing ? ' active' : ''}" id="detail-follow">${isFollowing ? 'Unfollow' : 'Follow'}</button>`}
       </div>
       <div class="char-detail-header">
@@ -439,6 +441,9 @@ class UI {
     `;
 
     // Wire back button
+    document.getElementById('detail-family').addEventListener('click', () => {
+      if (this.onFamilyTree) this.onFamilyTree(char.id);
+    });
     if (partner) document.getElementById('detail-partner').addEventListener('click', () => {
       if (this.onDirectorySelect) this.onDirectorySelect(partner.id);
     });
