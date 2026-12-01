@@ -1306,3 +1306,37 @@ body {
 
 .partner-link { padding:4px 8px; border:var(--border-mid); border-radius:var(--radius-sm); background:var(--bg-secondary); color:var(--text-primary); font:700 12px 'Nunito',sans-serif; cursor:pointer; }
 .partner-link:hover { background:var(--bg-hover); }
+
+/* A compact family chronicle alongside the town, with bounded branch expansion. */
+.family-panel[hidden] { display: none; }
+.family-panel { position: absolute; z-index: 72; top: 14px; right: 14px; width: min(610px, calc(100vw - 28px)); max-height: calc(100% - 28px); display: flex; flex-direction: column; overflow: hidden; background: var(--bg-primary); border: var(--border-mid); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); }
+#family-close { border: 0; background: transparent; color: var(--text-secondary); font-size: 24px; line-height: 1; cursor: pointer; }
+.family-toolbar { display: flex; gap: 7px; padding: 8px 14px 0; }
+.family-toolbar button, .family-expand, .family-more, .family-profile, .family-history { padding: 4px 8px; border: var(--border-mid); border-radius: var(--radius-sm); background: var(--bg-secondary); color: var(--text-primary); font: 700 11px 'Nunito', sans-serif; cursor: pointer; }
+.family-toolbar button:disabled { opacity: .45; cursor: default; }
+.family-content { min-height: 0; overflow-y: auto; padding: 0 14px 14px; }
+.family-generation { position: relative; padding: 8px 0 9px 13px; border-left: 2px solid var(--border-color, #baa88e); }
+.family-generation::before { content: ''; position: absolute; left: 0; top: 19px; width: 9px; border-top: 2px solid var(--border-color, #baa88e); }
+.family-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+.family-section-head h3, .family-events h3 { color: var(--text-secondary); font: 10px 'Silkscreen', cursive; }
+.family-cards { display: flex; gap: 7px; flex-wrap: wrap; }
+.family-card { width: min(175px, 100%); min-width: 120px; padding: 5px; border: var(--border-mid); border-radius: var(--radius-sm); background: var(--bg-secondary); }
+.family-card.family-deceased { border-style: dashed; background: var(--bg-tertiary); }
+.family-person { display: flex; width: 100%; gap: 6px; align-items: center; padding: 2px; border: 0; background: transparent; text-align: left; color: var(--text-primary); font: inherit; cursor: pointer; }
+.family-person:disabled { cursor: default; opacity: 1; }
+.family-person:not(:disabled):hover strong, .family-person:focus-visible strong { text-decoration: underline; }
+.family-avatar { flex: 0 0 27px; width: 27px; height: 27px; display: grid; place-items: center; border: var(--border-mid); border-radius: 50%; background: var(--bg-tertiary); color: #222; font-weight: 800; }
+.family-person-text { min-width: 0; display: flex; flex-direction: column; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
+.family-person-meta, .family-relation { font-size: 10px; color: var(--text-secondary); }
+.family-relation { color: var(--accent-success); font-weight: 800; }
+.family-profile { margin: 4px 0 0 33px; padding: 2px 5px; }
+.family-focus-box { padding: 8px 0 8px 13px; border-left: 2px solid var(--accent-success); }
+.family-focused { width: min(230px, 100%); border: 2px solid var(--accent-success); }
+.family-empty { margin: 2px 0; color: var(--text-muted); font-size: 11px; }
+.family-more { margin-top: 6px; }
+.family-events { margin-top: 10px; padding: 10px; background: var(--bg-tertiary); border: var(--border-light); border-radius: var(--radius-sm); }
+.family-event-list { margin: 6px 0; padding-left: 17px; font-size: 11px; color: var(--text-secondary); }
+.family-event-list li { margin: 3px 0; }
+@media (max-width: 767px) { .family-panel { top: 8px; right: 8px; width: min(610px, calc(100vw - 16px)); max-height: calc(100% - 16px); } .family-card { flex: 1 1 135px; } }
+.family-generation[data-group="spouses"] { border-left-style: dashed; }
+.family-generation[data-group="spouses"]::before { border-top-style: dashed; }

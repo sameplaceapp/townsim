@@ -618,3 +618,18 @@ node scripts/family-demo.js inspect /tmp/willowbrook-family-check.json alice
 ```
 
 Choose a different absolute path if the fixture exists. Carol's output should include Dave as a full sibling, Emma as a half-sibling, Henry as a former spouse, Leo as her current spouse, and Mia and Theo as current and former stepchildren. Grace's output includes deceased grandparent Alice, cousin Ivy, and step-sibling Mia. Biological relatives are marked as prohibited for romance. The `inspect` commands reload the saved fixture to verify persistence. The fixture uses no LLM and refuses to overwrite an existing file.
+
+### Family archive
+
+Open any active or remembered resident's profile and select **Family tree**. The focused resident appears between their parents, siblings, spouses and children. Choose **Show grandparents**, **Show grandchildren** or **Show other relatives** to explore additional branches, and **Show more** to load the next group of records. Select a person to refocus the tree, or select **Profile** to open their existing profile; living residents can be located on the map, while deceased residents are shown in their remembered profile. Current and former spouses are labeled separately, and marriage links are distinguished from biological relationships.
+
+The archive displays up to five actual recorded events for the focused resident; **Open full history** opens the existing timeline filtered to them. The tree uses the family resolver and permanent history, not a separate database. It loads a small page per branch rather than a whole family, and does not reload on every simulation tick. Select **Refresh** for current ages and relationships; if a birth, death or relevant marriage change occurs while paging, the panel asks for a refresh before combining records.
+
+To inspect the existing disposable three-generation fixture in Chromium:
+
+```sh
+node scripts/family-demo.js create /tmp/willowbrook-family-tree-check.json
+node scripts/family-demo.js serve /tmp/willowbrook-family-tree-check.json
+```
+
+Choose a different absolute path if the fixture exists. Open `http://127.0.0.1:3017`, select Grace from Townsfolk, and open her family tree. Expand grandparents to find deceased Alice. Select Carol to inspect her children and her current spouse Leo and former spouse Henry; expand other relatives to find the stepchildren. Refocus Alice and open her profile or full history. Stop the fixture with Ctrl+C and run the same `serve` command again to confirm the records remain. The fixture runs on localhost, uses no LLM, refuses to overwrite an existing file and does not access your real world.
