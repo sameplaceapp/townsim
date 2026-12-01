@@ -207,7 +207,7 @@ class UI {
     if (!this.charRosterEl || !characters) return;
     this.directoryCharacters = characters;
 
-    if (this.selectedCharId && !characters.some(c => c.id === this.selectedCharId)) {
+    if (this.selectedCharId && !this.allowMissingSelection && !characters.some(c => c.id === this.selectedCharId)) {
       if (this.followingCharId === this.selectedCharId) {
         this.followingCharId = null;
         if (this.onFollowCallback) this.onFollowCallback(null);
@@ -384,9 +384,9 @@ class UI {
     const personLink = id => {
       const person = characters.find(c => c.id === id);
       return person ? `<button type="button" class="partner-link marital-person" data-person-id="${this.escapeHtml(id)}">${this.escapeHtml(person.name)} ↗</button>`
-        : `<span>${this.escapeHtml(id)} (not currently in town)</span>`;
+        : `<button type="button" class="partner-link marital-person" data-person-id="${this.escapeHtml(id)}">${this.escapeHtml(id)} ↗</button>`;
     };
-    const maritalLabels = { married:'Married', separated:'Separated', divorced:'Divorced', never_married:'Never married' };
+    const maritalLabels = { married:'Married', separated:'Separated', divorced:'Divorced', widowed:'Widowed', never_married:'Never married' };
     const maritalStatus = maritalLabels[char.maritalStatus] || 'Never married';
     const spouseHtml = char.spouseId ? `<div>Spouse: ${personLink(char.spouseId)}</div>` : '';
     const previousHtml = Array.isArray(char.previousSpouses) && char.previousSpouses.length
@@ -396,16 +396,18 @@ class UI {
     const housemates = char.householdId ? characters.filter(c => c.householdId === char.householdId && c.id !== char.id) : [];
     const housematesHtml = housemates.length ? housemates.map(person => personLink(person.id)).join(' ') : 'Lives alone';
     const parentsHtml = char.parentIds?.length ? `<div>Parents: ${char.parentIds.map(personLink).join(' ')}</div>` : '';
+    const careHtml = char.careArrangement === 'community' ? '<div>Care: Community</div>' : char.caregiverId ? `<div>Caregiver: ${personLink(char.caregiverId)}</div>` : '';
 
     this.charDetailEl.innerHTML = `
       <div class="char-detail-nav">
         <button class="back-btn" id="detail-back">&larr; All</button>
-        <button class="follow-btn${isFollowing ? ' active' : ''}" id="detail-follow">${isFollowing ? 'Unfollow' : 'Follow'}</button>
+        ${char.deceased?'':`<button class="follow-btn${isFollowing ? ' active' : ''}" id="detail-follow">${isFollowing ? 'Unfollow' : 'Follow'}</button>`}
       </div>
       <div class="char-detail-header">
         <div class="char-detail-avatar" style="background:${char.color}">${this.escapeHtml(char.name[0])}</div>
         <div class="char-detail-info">
           <div class="char-detail-name">${this.escapeHtml(char.name)}</div>
+          ${char.deceased ? `<div class="char-detail-job">Deceased · Age ${char.ageAtDeath} · Day ${char.diedAt.day}, ${String(char.diedAt.hour).padStart(2,'0')}:${String(char.diedAt.minute).padStart(2,'0')}</div>` : ''}
           <div class="char-detail-job">${this.escapeHtml(char.job)}</div>
           ${Number.isSafeInteger(char.age) && Number.isSafeInteger(char.birthday) ? `<div class="char-detail-job">Age ${char.age} · Birthday: day ${char.birthday} of the year</div>` : ''}
           <div class="char-detail-job">${this.escapeHtml(({infant:'Infant / toddler',child:'Child',teen:'Teenager',adult:'Adult',dependent:'Infant / toddler'})[char.lifecycle] || 'Adult')}</div>
@@ -416,7 +418,10 @@ class UI {
       </div>
       <div class="char-section"><div class="char-section-title">Partnership</div>${partnerHtml}</div>
       <div class="char-section"><div class="char-section-title">Marital status</div><div>${maritalStatus}</div>${spouseHtml}${previousHtml}</div>
-      <div class="char-section"><div class="char-section-title">Household</div><div>Residence: ${this.escapeHtml(residenceName)}</div><div>Housemates: ${housematesHtml}</div>${parentsHtml}</div>
+      <div class="char-section"><div class="char-section-title">Household</div><div>Residence: ${this.escapeHtml(residenceName)}</div><div>Housemates: ${housematesHtml}</div>${parentsHtml}${careHtml}</div>
+      ${char.childrenIds?.length ? `<div class="char-section"><div class="char-section-title">Children</div>${char.childrenIds.map(personLink).join(' ')}</div>` : ''}
+      ${char.deceased && char.milestones?.length ? `<div class="char-section"><div class="char-section-title">Remembered events</div>${char.milestones.map(e=>`<div>Day ${e.time.day}: ${this.escapeHtml(e.description)}</div>`).join('')}</div>` : ''}
+      ${char.deceased ? '' : `
       <div class="char-section">
         <div class="char-section-title">Needs</div>
         ${needBars}
@@ -429,6 +434,7 @@ class UI {
         ${speechHtml}
         ${thoughtHtml}
       </div>
+      `}
       ${relsHtml}
     `;
 
@@ -437,7 +443,7 @@ class UI {
       if (this.onDirectorySelect) this.onDirectorySelect(partner.id);
     });
     this.charDetailEl.querySelectorAll('.marital-person').forEach(el => el.addEventListener('click', () => {
-      if (this.onDirectorySelect && characters.some(c => c.id === el.dataset.personId)) this.onDirectorySelect(el.dataset.personId);
+      if (this.onDirectorySelect) this.onDirectorySelect(el.dataset.personId);
     }));
     document.getElementById('detail-back').addEventListener('click', () => {
       this.selectedCharId = null;
@@ -447,7 +453,7 @@ class UI {
     });
 
     // Wire follow button
-    document.getElementById('detail-follow').addEventListener('click', () => {
+    document.getElementById('detail-follow')?.addEventListener('click', () => {
       if (this.followingCharId === char.id) {
         this.followingCharId = null;
       } else {

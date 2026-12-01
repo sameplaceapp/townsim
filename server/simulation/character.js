@@ -141,6 +141,8 @@ class Character {
       ...birth,
       lifecycle: this.lifecycle || 'adult',
       parentIds: Array.isArray(this.parentIds) ? [...this.parentIds] : [],
+      caregiverId: this.caregiverId || null,
+      careArrangement: this.careArrangement || null,
       interest: this.interest || null,
       aspiration: this.aspiration || null,
       id: this.id,

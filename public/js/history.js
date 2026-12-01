@@ -117,7 +117,7 @@ class HistoryPanel {
     const content = document.createElement('span'); content.className = 'history-entry-content';
     const time = document.createElement('span'); time.className = 'history-entry-time'; time.textContent = `${this.time(event.time)} · ${this.label(event.type)}`;
     const description = document.createElement('strong'); description.textContent = event.description;
-    const names = document.createElement('span'); names.className = 'history-entry-names'; names.textContent = event.entities.map(e => this.entityName(e)).join(', ');
+    const names = document.createElement('span'); names.className = 'history-entry-names'; names.textContent = event.entities.map(e => e.kind==='character'&&e.id===event.metadata?.characterId&&event.metadata?.name ? event.metadata.name : this.entityName(e)).join(', ');
     content.append(time, description, names); button.append(marker, content);
     button.addEventListener('click', () => this.showDetail(event));
     this.list.append(button);
@@ -136,8 +136,13 @@ class HistoryPanel {
         if (active) {
           item.type = 'button'; item.addEventListener('click', () => { this.close(); this.onCharacter(entity.id); });
         }
-        item.textContent = `${this.entityName(entity)}${active ? ' ↗' : entity.kind === 'character' ? ' (not currently in town)' : ''}`;
+        item.textContent = `${entity.id===event.metadata?.characterId&&event.metadata?.name ? event.metadata.name : this.entityName(entity)}${active ? ' ↗' : entity.kind==='character'?' (not currently in town)':''}`;
         entities.append(item);
+        if(entity.kind==='character'&&!active)fetch(`/api/character/${encodeURIComponent(entity.id)}`).then(response=>response.ok?response.json():null).then(person=>{
+          if(!person?.deceased||!item.isConnected)return;
+          const button=document.createElement('button');button.type='button';button.textContent=`${person.name} (deceased) ↗`;
+          button.addEventListener('click',()=>{this.close();this.onCharacter(entity.id);});item.replaceWith(button);
+        }).catch(()=>{});
       }
       this.detail.append(entities);
     }

@@ -37,7 +37,7 @@ class Marriages {
     for(const record of saved.records) {
       if(!record||typeof record.id!=='string'||!record.id||ids.has(record.id)||typeof record.partnershipId!=='string'||
         !Array.isArray(record.spouses)||record.spouses.length!==2||record.spouses.some(id=>typeof id!=='string'||!id)||record.spouses[0]===record.spouses[1]||
-        !['married','separated','divorced'].includes(record.status)||!validTime(record.marriedAt)||
+        !['married','separated','divorced','widowed'].includes(record.status)||!validTime(record.marriedAt)||
         typeof record.marriageEventId!=='string'||!Array.isArray(record.separations)||minute(record.marriedAt)>minute(world.time))throw new Error('Invalid marriage record');
       ids.add(record.id);
       checkEvent(record.marriageEventId,'marriage',record,record.marriedAt);
@@ -55,21 +55,25 @@ class Marriages {
          (record.status==='divorced'&&(!last||last.reconciledAt||!validTime(record.divorcedAt)||minute(record.divorcedAt)<prior||minute(record.divorcedAt)>minute(world.time)||typeof record.divorceEventId!=='string'))||
          (record.status!=='divorced'&&(record.divorcedAt!==undefined||record.divorceEventId!==undefined)))throw new Error('Inconsistent marriage status');
       if(record.status==='divorced')checkEvent(record.divorceEventId,'divorce',record,record.divorcedAt);
+      if(record.status==='widowed'){
+        const event=history.get(record.deathEventId);
+        if(!validTime(record.endedAt)||minute(record.endedAt)<prior||minute(record.endedAt)>minute(world.time)||!record.spouses.includes(record.deceasedId)||!event||event.type!=='death'||event.metadata.characterId!==record.deceasedId||event.metadata.marriageId!==record.id||minute(event.time)!==minute(record.endedAt))throw new Error('Invalid widowed marriage');
+      }
       if(record.divorceStrain!==undefined&&(record.status!=='separated'||!record.divorceStrain||
         !Number.isSafeInteger(record.divorceStrain.days)||record.divorceStrain.days<1||
         !Number.isSafeInteger(record.divorceStrain.lastDay)||record.divorceStrain.lastDay<last.at.day||
         record.divorceStrain.lastDay>world.time.day))throw new Error('Invalid divorce strain');
       const copy=structuredClone(record);this.records.push(copy);
       for(const id of copy.spouses) {
-        if(copy.status==='divorced') {const list=this.past.get(id)||[];list.push(copy);this.past.set(id,list);}
+        if(copy.status==='divorced'||copy.status==='widowed') {const list=this.past.get(id)||[];list.push(copy);this.past.set(id,list);}
         else {if(this.current.has(id))throw new Error('Conflicting marriages');this.current.set(id,copy);}
       }
-      if(copy.status!=='divorced') {
+      if(copy.status!=='divorced'&&copy.status!=='widowed') {
         const p=partnerships.active.get(copy.partnershipId);
         if(!p||p.startedDay>copy.marriedAt.day||p.partners.length!==2||!p.partners.every(id=>copy.spouses.includes(id)))throw new Error('Marriage does not match active partnership');
       } else if(partnerships.active.has(copy.partnershipId)) throw new Error('Divorced marriage still has its original partnership');
     }
-    for(const list of this.past.values()) list.sort((a,b)=>minute(a.divorcedAt)-minute(b.divorcedAt));
+    for(const list of this.past.values()) list.sort((a,b)=>minute(a.divorcedAt||a.endedAt)-minute(b.divorcedAt||b.endedAt));
     for(const [id,value] of Object.entries(saved.intent)) {
       if(!partnerships.active.has(id)||partnerships.active.get(id).partners.some(person=>this.current.has(person))||!value||!Number.isSafeInteger(value.firstDay)||value.firstDay<1||
          !Number.isSafeInteger(value.lastDay)||value.lastDay<value.firstDay||value.lastDay>world.time.day||
@@ -81,9 +85,14 @@ class Marriages {
   }
   info(id) {
     const current=this.current.get(id),previous=this.past.get(id)||[];
-    return {maritalStatus:current?.status||(previous.length?'divorced':'never_married'),
+    return {maritalStatus:current?.status||(previous.length?(previous.at(-1).status==='widowed'?'widowed':'divorced'):'never_married'),
       spouseId:current?current.spouses.find(other=>other!==id):null,
       previousSpouses:previous.slice(-5).map(r=>({id:r.spouses.find(other=>other!==id),marriedAt:r.marriedAt,divorcedAt:r.divorcedAt}))};
+  }
+  widow(id,eventId){
+    const record=this.current.get(id);if(!record)return;
+    record.status='widowed';record.endedAt=timeCopy(this.world.time);record.deceasedId=id;record.deathEventId=eventId;delete record.divorceStrain;
+    for(const spouse of record.spouses){this.current.delete(spouse);const list=this.past.get(spouse)||[];list.push(record);this.past.set(spouse,list);}
   }
   record(id,type,description,spouses,metadata) {
     try {this.history.record({id,type,description,entities:spouses.map(id=>({kind:'character',id})),metadata});return true;}
@@ -103,7 +112,7 @@ class Marriages {
     const day=this.world.time.day;
     if(day-p.startedDay<MARRIAGE_WAIT||!a.birthDate||!b.birthDate||
        ageOnDate(a.birthDate,this.calendar.current())<18||ageOnDate(b.birthDate,this.calendar.current())<18||
-       related(a,b,this.world.characters)||!strong(a,b)) {delete this.intent[p.id];return;}
+       related(a,b,[...this.world.characters,...(this.world.deceased||[])])||!strong(a,b)) {delete this.intent[p.id];return;}
     if(!['flirt','confess','comfort','gift'].includes(action))return;
     const pastCount=(this.past.get(a.id)?.length||0)+(this.past.get(b.id)?.length||0);
     if(!willingToMarry(a,b,pastCount))return;

@@ -14,6 +14,7 @@ class World {
     this.grid = [];
     this.buildings = {};
     this.characters = [];
+    this.deceased = [];
     this.activityLog = [];
     this.maxLogEntries = config.simulation.maxLogEntries;
 
