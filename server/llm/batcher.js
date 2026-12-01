@@ -126,6 +126,11 @@ class LLMBatcher {
   generateFallback(char) {
     // Enhanced rule-based fallback with dramatic flair
     const hour = this.world.time.hour;
+    // At dawn, residents who are at home can begin their morning there.
+    if (hour === 6 && char.inside && char.location === char.home) {
+      const actions = this.world.time.minute < 40 ? ['eat', 'relax', 'think'] : ['relax', 'think'];
+      return { action: { type: actions[Math.floor(Math.random() * actions.length)] }, say: null, think: null, emotion: null };
+    }
     const nearby = this.world.getCharactersNear(char.pos.x, char.pos.y, 2)
       .filter(c => c.id !== char.id && c.activity !== 'sleep');
 
@@ -197,7 +202,7 @@ class LLMBatcher {
     }
 
     // Daytime activities
-    if (hour >= 7 && hour <= 20) {
+    if (hour >= 6 && hour <= 20) {
       const dayActivities = [
         { action: { type: 'wander' } },
         { action: { type: 'explore' } },

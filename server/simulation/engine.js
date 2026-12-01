@@ -109,6 +109,7 @@ class SimulationEngine {
       'chat', 'greet', 'flirt', 'argue', 'gift',
       'confess', 'comfort', 'confront', 'apologize', 'forgive', 'gossip'
     ]);
+    if (!savedState) this.initializeNewWorld();
   }
 
   start() {
@@ -197,6 +198,58 @@ class SimulationEngine {
     }
   }
 
+  // Initialize only a newly created world; restored worlds keep their saved state.
+  initializeNewWorld() {
+    for (const char of this.world.characters) {
+      const home = this.world.buildings[char.home];
+      if (!home || home.type !== 'home' || !Array.isArray(home.door)) continue;
+      char.pos = { x: home.door[0], y: home.door[1] };
+      char.location = char.home;
+      char.inside = true;
+      char.activity = 'idle';
+      char.activityData = { ticksRemaining: 0 };
+      char.path = [];
+      char.walking = false;
+    }
+    const adults = this.world.characters.filter(isAdult);
+    const mobile = this.world.characters.filter(c => !isInfant(c));
+    this.processSchedules(adults, mobile);
+    for (const { character } of this.scheduler.evaluate(adults, this.world)) {
+      const decision = this.llmBatcher.generateFallback(character);
+      if (decision.action) this.actionManager.assignAction(character, decision.action);
+    }
+  }
+
+  processSchedules(adults, mobile) {
+    const currentHour = this.world.time.hour;
+    const assigned = new Set();
+    if (currentHour !== this.lastScheduleHour) {
+      this.lastScheduleHour = currentHour;
+      for (const char of adults) {
+        const schedAction = this.actionManager.handleSchedule(char, currentHour);
+        if (schedAction) {
+          this.actionManager.assignAction(char, schedAction);
+          assigned.add(char);
+          if (schedAction.type === 'goto' && schedAction.target) {
+            const building = this.world.buildings[schedAction.target];
+            const bName = building?.name || schedAction.target;
+            this.world.addLog({
+              char: char.id,
+              text: `${char.name} heads to ${bName}`
+            });
+          } else if (schedAction.type === 'work') {
+            this.world.addLog({
+              char: char.id,
+              text: `${char.name} starts working`
+            });
+          }
+        }
+      }
+      for (const char of mobile) if (!isAdult(char)) this.development.schedule(char, currentHour, this.actionManager, this.interactions, this.dramaEngine);
+    }
+    return assigned;
+  }
+
   tick() {
     this.stats.totalTicks++;
     this.world.tick++;
@@ -242,36 +295,14 @@ class SimulationEngine {
     }
 
     // 5. Handle schedule-driven actions
-    const currentHour = this.world.time.hour;
-    if (currentHour !== this.lastScheduleHour) {
-      this.lastScheduleHour = currentHour;
-      for (const char of adults) {
-        const schedAction = this.actionManager.handleSchedule(char, currentHour);
-        if (schedAction) {
-          this.actionManager.assignAction(char, schedAction);
-          if (schedAction.type === 'goto' && schedAction.target) {
-            const building = this.world.buildings[schedAction.target];
-            const bName = building?.name || schedAction.target;
-            this.world.addLog({
-              char: char.id,
-              text: `${char.name} heads to ${bName}`
-            });
-          } else if (schedAction.type === 'work') {
-            this.world.addLog({
-              char: char.id,
-              text: `${char.name} starts working`
-            });
-          }
-        }
-      }
-      for (const char of mobile) if (!isAdult(char)) this.development.schedule(char, currentHour, this.actionManager, this.interactions, this.dramaEngine);
-    }
+    const scheduled = this.processSchedules(adults, mobile);
 
     // 5.5 Update drama engine
     this.dramaEngine.update(this.world.tick);
 
     // 6. Detect decision points
-    const decisions = this.scheduler.evaluate(adults, this.world);
+    const decisions = this.scheduler.evaluate(adults, this.world)
+      .filter(decision => this.world.time.hour !== 7 || !scheduled.has(decision.character));
 
     // 7-8. LLM batch decisions (async, non-blocking)
     if (decisions.length > 0) {
