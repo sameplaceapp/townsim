@@ -1,4 +1,5 @@
 const {isAdult,isInfant}=require('./development');
+const {willing}=require('./partnerships');
 class InteractionManager {
   constructor() {
     this.dramaEngine = null; // Set externally by engine.js
@@ -31,6 +32,14 @@ class InteractionManager {
         relB.affection = Math.min(10, relB.affection + 0.1);
         relA.trust = Math.min(10, relA.trust + 0.05);
         relB.trust = Math.min(10, relB.trust + 0.05);
+        // Mutual attraction can grow through an established, compatible
+        // acquaintance. This is a predisposition, not a partnership decision.
+        if (adultInteraction && this.partnerships &&
+            [relA, relB].every(r => r.affection >= 6 && r.trust >= 5.5 && r.interactionCount >= 8) &&
+            this.partnerships.eligible(charA, charB) && willing(charA, charB)) {
+          if (relA.attraction < 4.1) relA.attraction = Math.min(4.1, relA.attraction + 0.04);
+          if (relB.attraction < 4.1) relB.attraction = Math.min(4.1, relB.attraction + 0.04);
+        }
         break;
       case 'flirt':
         relA.attraction = Math.min(10, relA.attraction + 0.4);

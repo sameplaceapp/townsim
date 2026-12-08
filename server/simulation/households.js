@@ -72,26 +72,32 @@ class Households {
     const partnership=this.partnerships.byCharacter.get(a.id);
     if(!partnership||this.partnerships.byCharacter.get(b.id)!==partnership)return;
     const ha=this.byMember.get(a.id),hb=this.byMember.get(b.id),day=this.world.time.day;
-    if(!ha||!hb||ha===hb||ha.members.length!==1||hb.members.length!==1||day-partnership.startedDay<12||
+    if(!ha||!hb||ha===hb||day-partnership.startedDay<12||
        day-ha.lastMoveDay<6||day-hb.lastMoveDay<6||!a.birthDate||!b.birthDate||
        ageOnDate(a.birthDate,this.calendar.current())<18||ageOnDate(b.birthDate,this.calendar.current())<18||!willingToShare(a,b)){
       delete this.intent[partnership.id];return;
     }
     const ra=a.relationships?.[b.id],rb=b.relationships?.[a.id];
     if(!ra||!rb||[ra,rb].some(r=>r.affection<6||r.trust<5.5)){delete this.intent[partnership.id];return;}
-    if(!['flirt','confess','comfort','gift'].includes(action))return;
+    if(!['flirt','confess','comfort','gift','chat','greet'].includes(action))return;
     let value=this.intent[partnership.id];
     if(!value||day-value.lastDay>12)value=this.intent[partnership.id]={firstDay:day,lastDay:day,days:1,initiators:[a.id]};
     else {if(!value.initiators.includes(a.id))value.initiators.push(a.id);if(day>value.lastDay){value.days++;value.lastDay=day;}}
     if(value.days<3||value.initiators.length<2||day-value.firstDay<2)return;
-    const options=[ha,hb].filter(h=>h.residenceId!==null&&this.occupancy(h.residenceId)+(ha.residenceId===hb.residenceId?0:1)<=this.capacity(h.residenceId))
-      .sort((x,y)=>x.residenceId.localeCompare(y.residenceId));
+    // Move only the partner, never the rest of their family. An existing
+    // cohabitation record must not be overwritten by another couple.
+    const options=[{target:ha,source:hb,mover:b.id},{target:hb,source:ha,mover:a.id}]
+      .filter(({target,source,mover})=>target.residenceId!==null&&!target.cohabitation&&
+        source.cohabitation?.moverId!==mover&&
+        this.occupancy(target.residenceId)+(source.residenceId===target.residenceId?0:1)<=this.capacity(target.residenceId))
+      .sort((x,y)=>x.target.residenceId.localeCompare(y.target.residenceId));
     if(!options.length)return;
-    const target=options[0],source=target===ha?hb:ha,mover=source.members[0];
+    const {target,source,mover}=options[0];
     const eventId=`household:${partnership.id}:formed`;
     if(!this.record(eventId,'household_formed','Partners formed a shared household',partnership.partners,
       {householdId:target.id,previousHouseholdId:source.id,moverId:mover,fromResidenceId:source.residenceId,toResidenceId:target.residenceId,partnershipId:partnership.id}))return;
-    source.status='merged';source.endedAt=nowTime(this.world);source.mergedInto=target.id;
+    if(source.members.length===1){source.status='merged';source.endedAt=nowTime(this.world);source.mergedInto=target.id;}
+    else {source.members=source.members.filter(id=>id!==mover);source.lastMoveDay=day;}
     target.members.push(mover);target.lastMoveDay=day;
     target.cohabitation={partnershipId:partnership.id,moverId:mover,previousResidenceId:source.residenceId};
     this.byMember.set(mover,target);this.world.characters.find(c=>c.id===mover).home=target.residenceId;

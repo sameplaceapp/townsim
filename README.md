@@ -349,6 +349,12 @@ MIT
 
 World state and the AI request counter are stored in `data/` (or the Docker volume). Snapshots are written atomically with a previous backup; if both are unreadable, startup stops rather than replacing the world. Back up this data before upgrading. AI calls run in the background, use a UTC daily attempt limit, and are disabled by default. Configure `LLM_BASE_URL`, `LLM_MODEL`, a key if required, and a positive `LLM_DAILY_LIMIT` to enable them. For GHCR deployments, use the secret file instructions above; for local development, `LLM_API_KEY` is supported when `LLM_API_KEY_FILE` is unset. The simulation uses rule-based decisions immediately; recent AI results are reused only if the situation matches. After a provider failure, requests pause for one minute. Usage and fallback status are visible in `/api/stats`.
 
+### Checking autonomous progression
+
+Run `node --test test/autonomous-progression.test.js` from the repository to simulate 207 days with AI disabled. The test uses a temporary world, saves and reloads it halfway through, and checks for storylines, partnerships, shared homes, marriages and births. It does not read or change a real world. Outcomes in other worlds vary with their residents and simulated history.
+
+Existing saves retain their residents, ages, relationships and history; the updated rules apply to future interactions. The simulation does not guarantee a birth in an older town: existing age limits, compatible partners, housing and family preferences still apply. In particular, a town whose eligible residents have passed childbearing age may need a separate population-recovery feature.
+
 ### World history foundation
 
 `GET /api/history` returns recorded historical events in chronological order. Optional query parameters are `type`, `entity` (a stable character or other entity ID), `kind` (such as `character`, used with `entity`), `limit` (1–100, default 50), and `offset` (default 0). `nextOffset` supplies the next page. Events with the same in-game minute retain their recording order. History is not sent with browser state or activity updates.

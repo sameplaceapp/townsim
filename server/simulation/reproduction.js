@@ -52,9 +52,10 @@ class Reproduction {
     if(people.some(c=>[...this.world.characters,...(this.world.deceased||[])].filter(child=>child.parentIds?.includes(c.id)).length>=this.config.maxChildren))return 'family size limit';
     if(this.world.characters.length+this.pending.length>=this.config.maxPopulation)return 'population limit';
     if(this.recentBirths.length+this.pending.length>=this.config.maxBirthsPerYear)return 'birth rate limit';
-    const traits=people.flatMap(c=>c.personality||[]),preference=hash(...p.partners.slice().sort(),'family')[0];
-    const threshold=Math.max(35,Math.min(190,125+traits.filter(t=>t==='kind').length*8-traits.filter(t=>t==='cautious').length*12));
-    if(preference>=threshold)return 'family preference';
+    const preference=hash(...p.partners.slice().sort(),'family')[0];
+    // A small share of couples choose not to have children; for others the
+    // same stable preference influences likelihood rather than vetoing it.
+    if(preference>=240)return 'family preference';
     return null;
   }
   dayStarted(day){
@@ -64,7 +65,9 @@ class Reproduction {
     for(const p of this.partnerships.active.values()){
       const reason=this.reason(p);if(reason){this.deferred[p.id]=reason;continue;}
       const traits=p.partners.flatMap(id=>this.world.characters.find(c=>c.id===id).personality||[]);
-      const chance=Math.min(1,this.config.dailyChance*(traits.includes('kind')?1.15:1)*(traits.includes('cautious')?0.8:1));
+      const preference=hash(...p.partners.slice().sort(),'family')[0];
+      const preferenceFactor=(0.5+0.5*(255-preference)/255)*(traits.includes('kind')?1.15:1)*(traits.includes('cautious')?0.8:1);
+      const chance=1-Math.pow(1-this.config.dailyChance,preferenceFactor);
       if(hash(p.id,day,'family-planning').readUInt32BE(0)/0x100000000>=chance)continue;
       const gestationalParent=p.partners.find(id=>role(this.world.characters.find(c=>c.id===id))==='gestational');
       this.pending.push({id:`pregnancy:${randomUUID()}`,parents:[...p.partners],gestationalParent,startedDay:day,dueDay:day+this.config.gestationDays,residenceId:this.households.byMember.get(gestationalParent).residenceId});
