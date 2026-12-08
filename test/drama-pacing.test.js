@@ -78,12 +78,42 @@ test('peace is allowed and inactive storylines can resolve without a climax', ()
   const next=fixture();
   const story=next.drama.createStoryline('love_triangle',{participants:['a','b','c'],roles:{}},1);
   story.phase='tension_building'; story.tension=0;
-  next.world.time={day:2,hour:6,minute:0};
-  next.drama.updateStorylinePhase(story,146);
+  next.world.time={day:8,hour:6,minute:0};
+  next.drama.updateStorylinePhase(story,1010);
   assert.equal(story.phase,'resolution');
   const legacy={phase:'tension_building',tension:0,startTick:1,lastEventTick:1,participants:['a','b'],type:'rivalry'};
-  next.drama.updateStorylinePhase(legacy,146);
+  next.drama.updateStorylinePhase(legacy,1010);
   assert.equal(legacy.phase,'resolution');
+}));
+
+test('new storylines are paced across simulated days and the pause survives restoration', () => withRandom(0, () => {
+  const {world,drama}=fixture();
+  const story=drama.createStoryline('rivalry',{participants:['a','b'],roles:{}},1);
+  assert.ok(story);
+  story.phase='aftermath';story.lastEventTick=1;
+  world.tick=146;world.time={day:2,hour:6,minute:0};drama.update(146);
+  const restored=new DramaEngine(world);restored.fromJSON(JSON.parse(JSON.stringify(drama.toJSON())));
+  world.time={day:12,hour:6,minute:0};
+  assert.equal(restored.createStoryline('rivalry',{participants:['a','b'],roles:{}},1585),null);
+  world.time={day:13,hour:6,minute:0};
+  assert.ok(restored.createStoryline('rivalry',{participants:['a','b'],roles:{}},1729));
+}));
+
+test('relevant paced events can build toward a climax while unrelated encounters do not', () => withRandom(0, () => {
+  const {world,drama,a,b,c}=fixture({cooldownHours:18});
+  const story=drama.createStoryline('rivalry',{participants:['a','b'],roles:{}},1);
+  const initial=story.tension;
+  drama.onInteraction(a,c,'argue');
+  assert.equal(story.tension,initial);
+  a.relationships.b.affection=3;b.relationships.a.affection=3;
+  for(let tick=2;tick<=7*144;tick++) {
+    const elapsed=6*60+(tick-1)*10;
+    world.tick=tick;world.time={day:1+Math.floor(elapsed/1440),hour:Math.floor(elapsed%1440/60),minute:elapsed%60};
+    if(tick%144===1 && drama.allowAction(a,b,'argue'))drama.onInteraction(a,b,'argue');
+    drama.update(tick);
+    if(story.phase==='climax')break;
+  }
+  assert.equal(story.phase,'climax');
 }));
 
 test('simulated cooldown duration is identical at every game speed', () => withRandom(0, () => {

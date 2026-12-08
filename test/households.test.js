@@ -101,6 +101,26 @@ test('capacity prevents cohabitation and unassigned residents wait for a valid a
  }finally{Math.random=oldRandom;fs.rmSync(dir,{recursive:true,force:true});}
 });
 
+test('an adult can leave their family household to share a partner’s home without moving the family',()=>{
+ const f=setup();let {engine,a,b}=f;const oldRandom=Math.random;
+ try {
+  Math.random=()=>0;
+  if(a.home.localeCompare(b.home)>0)[a,b]=[b,a];
+  const family=engine.world.characters.find(c=>c!==a&&c!==b);
+  const source=engine.households.byMember.get(b.id),old=engine.households.byMember.get(family.id);
+  old.status='merged';old.endedAt={...engine.world.time};old.mergedInto=source.id;
+  source.members.push(family.id);engine.households.byMember.set(family.id,source);family.home=b.home;
+  const familyHome=family.home;
+  partner(engine,a,b);apply(engine,a,b,'chat',15);apply(engine,b,a,'greet',16);apply(engine,a,b,'chat',17);
+  assert.equal(engine.households.info(a.id).id,engine.households.info(b.id).id);
+  assert.notEqual(engine.households.info(family.id).id,engine.households.info(b.id).id);
+  assert.equal(family.home,familyHome);assert.deepEqual(source.members,[family.id]);
+  engine.save();engine=new SimulationEngine(config,null,()=>0,new StateManager(f.file));
+  assert.equal(engine.households.info(a.id).id,engine.households.info(b.id).id);
+  assert.equal(engine.households.info(family.id).residenceId,familyHome);
+ }finally{Math.random=oldRandom;fs.rmSync(f.dir,{recursive:true,force:true});}
+});
+
 test('duplicate household membership is rejected without overwriting saved data',()=>{
  const f=setup();const {engine,dir,file}=f;
  try {

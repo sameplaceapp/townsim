@@ -7,8 +7,9 @@ const DRAMA_RULES = {
   maxActiveStorylines: 3,
   minTimeBetweenClimax: 72,     // 12 game-hours between climactic events
   cooldownAfterResolution: 144,  // 1 game-day cooldown
-  tensionDecayRate: 0.005,
-  tensionBoostOnEvent: 0.15,
+  // Give paced interactions time to build a storyline across several days.
+  tensionDecayRate: 0.0005,
+  tensionBoostOnEvent: 0.25,
   climaxThreshold: 0.85,
   boredThreshold: 0.3,
   maxTensionPerCharacter: 2,
@@ -186,7 +187,7 @@ class DramaEngine {
           if (this.historyIntegration) this.historyIntegration.storyline(story, 'climax');
           this.lastClimaxTick = tick;
           for (const id of story.participants) this.lastMajorByCharacter[id] = this.simulationMinute();
-        } else if (ageMinutes >= 1440 && tension < 0.1) {
+        } else if (ageMinutes >= 7 * 1440 && tension < 0.1) {
           // A story that fizzles out can resolve quietly instead of lasting forever.
           story.phase = 'resolution';
           story.lastEventTick = tick;
@@ -231,7 +232,7 @@ class DramaEngine {
 
     // Update existing storylines with this event
     for (const story of this.activeStorylines) {
-      if (story.participants.includes(charA.id) || story.participants.includes(charB.id)) {
+      if (story.participants.includes(charA.id) && story.participants.includes(charB.id)) {
         const isRelevant = this.isRelevantToStoryline(story, charA, charB, action);
         if (isRelevant) {
           story.tension = Math.min(1, story.tension + DRAMA_RULES.tensionBoostOnEvent);
@@ -411,11 +412,19 @@ class DramaEngine {
 
   createStoryline(type, config, tick, continuation = []) {
     if (this.activeStorylines.length >= DRAMA_RULES.maxActiveStorylines) return null;
+    // Avoid immediately reseeding the same social situation after a quiet
+    // resolution. Existing saved stories supply the simulated start time.
+    const now = this.simulationMinute();
+    const minutesPerTick = this.world.config?.simulation?.tickInterval / this.world.config?.simulation?.minuteInterval || 10;
+    const recent = [...this.activeStorylines, ...this.resolvedStorylines].some(story => {
+      const start = Number.isFinite(story.startMinute) ? story.startMinute : now - (tick - story.startTick) * minutesPerTick;
+      return now >= start && now - start < 12 * 1440;
+    });
+    if (recent) return null;
     if(type==='love_triangle'&&this.family){
       const participants=config.participants.map(id=>this.world.characters.find(c=>c.id===id));
       if(participants.some((a,i)=>a&&participants.slice(i+1).some(b=>b&&this.family.prohibited(a,b))))return null;
     }
-    const now = this.simulationMinute();
     if (!this.isReady(config.participants, now, continuation)) return null;
     const category = type === 'love_triangle' || type === 'forbidden_friendship' ? 'romance' : 'conflict';
     const actor = this.world.characters.find(c => c.id === config.participants[0]);
@@ -477,7 +486,8 @@ class DramaEngine {
           for (const charC of chars) {
             if (charC.id === charA.id || charC.id === charB.id) continue;
             const relBC = charB.relationships[charC.id];
-            if (relBC && relBC.affection > 6) {
+            const relCB = charC.relationships[charB.id];
+            if (relBC && relBC.affection > 6 && relCB && relCB.attraction >= 3) {
               const alreadyActive = this.activeStorylines.some(s =>
                 s.participants.includes(charA.id) && s.participants.includes(charB.id)
               );

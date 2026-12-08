@@ -81,7 +81,9 @@ class Partnerships {
     const key=hashKey(a.id,b.id);
     if(!['flirt','confess'].includes(action)&&!this.courtships[key])return;
     if(!this.eligible(a,b)||!mutualContext(a,b)||!willing(a,b)) { delete this.courtships[key];return; }
-    if(!['flirt','confess'].includes(action))return;
+    // A romantic gesture begins courtship; later ordinary conversations can
+    // sustain it when mutual interest and eligibility still hold.
+    if(!['flirt','confess'].includes(action)&&!(['chat','greet'].includes(action)&&this.courtships[key]))return;
     const partners=[a.id,b.id].sort();
     let c=this.courtships[key];
     if(!c||day-c.lastDay>12) c=this.courtships[key]={partners,firstDay:day,lastDay:day,days:1,initiators:[a.id]};

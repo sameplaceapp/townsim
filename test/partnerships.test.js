@@ -26,6 +26,37 @@ function interact(engine,a,b,action,day) {
 }
 function milestones(engine,kind){return engine.history.query({type:'relationship_changed'}).events.filter(e=>e.metadata.milestone===kind);}
 
+test('ordinary compatible interactions build mutual interest without instant courtship or lowering existing attraction',()=>{
+ const f=setup();const {engine,a,b}=f;
+ try {
+  setPair(a,b);for(const rel of [a.relationships[b.id],b.relationships[a.id]])rel.attraction=1;
+  for(let i=0;i<100;i++)engine.interactions.updateRelationship(i%2?a:b,i%2?b:a,'chat');
+  assert.ok(a.relationships[b.id].attraction>=4);
+  assert.ok(b.relationships[a.id].attraction>=4);
+  assert.equal(engine.partnerships.partnerOf(a.id),null);
+  a.relationships[b.id].attraction=7;
+  engine.interactions.updateRelationship(a,b,'greet');assert.equal(a.relationships[b.id].attraction,7);
+  engine.world.time.day=2;engine.partnerships.onInteraction(a,b,'flirt');
+  engine.world.time.day=3;engine.partnerships.onInteraction(b,a,'chat');
+  assert.equal(engine.partnerships.partnerOf(a.id),null);
+  engine.world.time.day=4;engine.partnerships.onInteraction(a,b,'greet');
+  assert.equal(engine.partnerships.partnerOf(a.id),b.id);
+ }finally{fs.rmSync(f.dir,{recursive:true,force:true});}
+});
+
+test('ordinary interactions do not create attraction between close relatives or minors',()=>{
+ const f=setup();const {engine,a,b}=f;
+ try {
+  setPair(a,b);for(const rel of [a.relationships[b.id],b.relationships[a.id]])rel.attraction=1;
+  a.parentIds=[b.id];engine.family.rebuild();
+  for(let i=0;i<100;i++)engine.interactions.updateRelationship(a,b,'chat');
+  assert.equal(a.relationships[b.id].attraction,1);assert.equal(b.relationships[a.id].attraction,1);
+  a.parentIds=[];engine.family.rebuild();a.lifecycle='child';
+  for(let i=0;i<100;i++)engine.interactions.updateRelationship(a,b,'chat');
+  assert.equal(a.relationships[b.id].attraction,1);assert.equal(b.relationships[a.id].attraction,1);
+ }finally{fs.rmSync(f.dir,{recursive:true,force:true});}
+});
+
 test('mutual courtship forms one persistent partnership and later sustained strain ends it once',()=>{
  const f=setup();let {engine,a,b}=f;const oldRandom=Math.random;
  try {
