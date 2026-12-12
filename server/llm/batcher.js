@@ -18,21 +18,51 @@ class LLMBatcher {
     this.parser = new ResponseParser();
     this.cache = new DecisionCache();
     this.enabled = !!(process.env.LLM_BASE_URL);
+    this.decisionStats = { parsed: 0, reused: 0, applied: 0, rejected: 0, discarded: 0, lastResponse: null, lastBackgroundFailure: null };
   }
 
   decide(decisions) {
     // Decisions always complete locally. A single background request can populate
     // the existing short-lived cache for a later matching situation.
-    const results = decisions.map(d => ({ character: d.character,
-      ...(this.cache.get(d.character, this.world) || this.generateFallback(d.character)) }));
-    const meaningful = decisions.filter(d => d.reason === 'encounter' && !this.cache.get(d.character, this.world));
+    const reused = new Set();
+    const results = decisions.map(d => {
+      const cached = this.cache.take(d.character, this.world);
+      if (cached && this.canReuse(d.character, cached)) {
+        this.decisionStats.reused++;
+        reused.add(d);
+        return { character: d.character, ...cached, source: 'llm' };
+      }
+      if (cached) this.decisionStats.discarded++;
+      return { character: d.character, ...this.generateFallback(d.character) };
+    });
+    const meaningful = decisions.filter(d => d.reason === 'encounter' && !reused.has(d));
     if (this.enabled && meaningful.length && !this.inFlight && Date.now() >= this.cooldownUntil && this.budget.available()) {
       this.inFlight = true;
       this.processSingleBatch(meaningful.slice(0, this.maxBatchSize))
-        .catch(err => console.warn('Background AI decision failed:', err.message))
+        .catch(() => {
+          this.decisionStats.lastBackgroundFailure = { type: 'internal_error', at: new Date().toISOString() };
+          console.warn('Background AI decision failed; see AI diagnostics in /api/stats');
+        })
         .finally(() => { this.inFlight = false; });
     }
     return results;
+  }
+
+  canReuse(character, result) {
+    const { type, target } = result.action || {};
+    if (['chat','greet','flirt','argue','gift','confess','comfort','confront','apologize','forgive','gossip'].includes(type)) {
+      if (!target) return false;
+      return this.world.getCharactersNear(character.pos.x, character.pos.y, 2).some(other =>
+        other.id !== character.id && other.activity !== 'sleep' &&
+        (other.id === target || other.name?.toLowerCase() === target) &&
+        (!(character.inside || other.inside) || (character.inside && other.inside && character.location === other.location)));
+    }
+    if (type === 'goto') return !!target && !!this.world.buildings?.[target]?.door;
+    return !!type;
+  }
+
+  noteApplied(accepted) {
+    this.decisionStats[accepted ? 'applied' : 'rejected']++;
   }
 
   status() {
@@ -43,7 +73,9 @@ class LLMBatcher {
     else if (!budget.limit) reason = 'AI disabled by daily limit';
     else if (!this.budget.available()) reason = 'Daily AI limit reached';
     else if (Date.now() < this.cooldownUntil) reason = 'AI provider cooling down';
-    return { ...budget, enabled: this.enabled, cooldownUntil: this.cooldownUntil, fallbackReason: reason };
+    return { ...budget, enabled: this.enabled, cooldownUntil: this.cooldownUntil, fallbackReason: reason,
+      model: this.client.model, timeoutMs: this.client.timeout, inFlight: this.inFlight,
+      diagnostics: { ...this.client.diagnostics, decisions: { ...this.decisionStats } } };
   }
 
   async processBatch(decisions) {
@@ -99,9 +131,16 @@ class LLMBatcher {
     this.stats.llmTokensIn += response.tokensIn;
     this.stats.llmTokensOut += response.tokensOut;
 
-    if (this.world.tick - requestTick > this.cache.maxAge) return [];
+    if (this.world.tick - requestTick > this.cache.maxAge) {
+      this.decisionStats.discarded += decisions.length;
+      this.decisionStats.lastResponse = { at: new Date().toISOString(), outcome: 'stale', decisions: 0 };
+      return [];
+    }
 
     const parsed = this.parser.parse(response.content, decisions.length);
+    this.decisionStats.parsed += parsed.length;
+    this.decisionStats.lastResponse = { at: new Date().toISOString(),
+      outcome: parsed.length ? 'parsed' : 'unusable', decisions: parsed.length };
     const results = [];
 
     for (let i = 0; i < decisions.length; i++) {

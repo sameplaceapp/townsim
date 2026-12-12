@@ -317,6 +317,7 @@ class SimulationEngine {
         const results = this.llmBatcher.decide(decisions);
         for (const result of results) {
           if (result.action) {
+            const aiActionType = result.source === 'llm' ? result.action.type : null;
             // BUG-19: Validate goto targets before assigning
             if (result.action.type === 'goto' && result.action.target) {
               const building = this.world.buildings[result.action.target];
@@ -361,6 +362,7 @@ class SimulationEngine {
             }
 
             this.actionManager.assignAction(result.character, result.action);
+            if (aiActionType) this.llmBatcher.noteApplied(result.action.type === aiActionType);
 
             if (result.action.type === 'goto' && result.action.target) {
               const building = this.world.buildings[result.action.target];
