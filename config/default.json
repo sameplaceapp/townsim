@@ -1,19 +1,53 @@
 {
   "simulation": {
-    "tickInterval": 10000,
+    "tickInterval": 50000,
+    "movementInterval": 6666.666666666667,
+    "minuteInterval": 5000,
     "timePerTick": 10,
-    "autoSaveInterval": 30,
+    "autoSaveInterval": 6,
     "maxLogEntries": 200,
     "maxBatchSize": 6,
     "decisionCooldown": 2,
     "reflectionChance": 0.02
   },
+  "calendar": {
+    "daysPerYear": 12
+  },
+  "lifecycle": {
+    "childAge": 3,
+    "teenAge": 13,
+    "adultAge": 18
+  },
+  "mortality": {
+    "minAge": 65,
+    "baseAnnualChance": 0.03,
+    "annualIncrease": 0.012,
+    "maxAnnualChance": 0.45
+  },
+  "reproduction": {
+    "minAge": 20,
+    "maxGestationalAge": 45,
+    "maxOtherAge": 60,
+    "minPartnershipDays": 24,
+    "gestationDays": 9,
+    "birthCooldownDays": 24,
+    "maxChildren": 3,
+    "maxPopulation": 40,
+    "maxBirthsPerYear": 3,
+    "dailyChance": 0.015
+  },
   "llm": {
     "maxTokens": 1024,
     "temperature": 0.7,
-    "timeout": 30000,
+    "timeout": 90000,
     "maxRetries": 3,
     "rateLimit": 10
+  },
+  "drama": {
+    "eventChance": 0.12,
+    "conflictFrequency": 0.4,
+    "romanceFrequency": 0.5,
+    "cooldownHours": 18
   },
   "world": {
     "gridWidth": 60,

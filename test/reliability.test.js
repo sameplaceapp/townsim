@@ -101,7 +101,7 @@ test('slow AI does not block rule-based decisions', () => {
   } finally { if (oldLimit === undefined) delete process.env.LLM_DAILY_LIMIT; else process.env.LLM_DAILY_LIMIT = oldLimit; if (oldUrl === undefined) delete process.env.LLM_BASE_URL; else process.env.LLM_BASE_URL = oldUrl; }
 });
 
-test('background AI answer is reused only for the original matching situation', async () => {
+test('background AI answer survives the fallback activity but remains bound to the surrounding situation', async () => {
   const { LLMBatcher } = require('../server/llm/batcher');
   const oldLimit = process.env.LLM_DAILY_LIMIT;
   const oldUrl = process.env.LLM_BASE_URL;
@@ -118,10 +118,11 @@ test('background AI answer is reused only for the original matching situation', 
     world.tick++;
     resolve({content:'[A1]ACT:sing|SAY:Hello!',tokensIn:1,tokensOut:1});
     await new Promise(r => setImmediate(r));
-    assert.equal(batch.cache.get(char, world), null);
-    char.activity = 'idle';
     assert.equal(batch.cache.get(char, world).action.type, 'sing');
-    world.tick += 4;
+    char.location = 'elsewhere';
+    assert.equal(batch.cache.get(char, world), null);
+    char.location = null;
+    assert.equal(batch.cache.take(char, world).action.type, 'sing');
     assert.equal(batch.cache.get(char, world), null);
   } finally { if (oldLimit === undefined) delete process.env.LLM_DAILY_LIMIT; else process.env.LLM_DAILY_LIMIT = oldLimit; if (oldUrl === undefined) delete process.env.LLM_BASE_URL; else process.env.LLM_BASE_URL = oldUrl; }
 });

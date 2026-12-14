@@ -1,7 +1,9 @@
 class DecisionCache {
   constructor() {
     this.cache = new Map();
-    this.maxAge = 3; // Decisions must still be relevant when reused.
+    // Two simulated hours, still subject to exact context matching. This gives
+    // a slow provider up to two real minutes at 5x before answers expire.
+    this.maxAge = 12;
     this.maxSize = 200;
   }
 
@@ -18,8 +20,16 @@ class DecisionCache {
     const s = Math.round(char.needs.social / 2) * 2;
 
     const mood = char.mood || 'none';
-    const activity = char.activity || 'idle'; // BUG-15: include activity in cache key
-    return `${char.id}|${char.location || 'out'}|${activity}|${nearbyIds}|${h}${e}${s}|${world.phase}|${mood}`;
+    // The immediate fallback changes activity while the request is in flight.
+    // Match the surrounding situation, rather than that transient activity.
+    return `${char.id}|${char.inside ? 'in' : 'out'}|${char.location || 'out'}|${nearbyIds}|${h},${e},${s}|${world.phase}|${mood}`;
+  }
+
+  take(char, world) {
+    const key = this.getKey(char, world);
+    const result = this.get(char, world);
+    if (result) this.cache.delete(key);
+    return result;
   }
 
   get(char, world) {

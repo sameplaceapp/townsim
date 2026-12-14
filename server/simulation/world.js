@@ -1,6 +1,7 @@
 const townConfig = require('../../config/town.json');
 const charsConfig = require('../../config/characters.json');
 const { Character } = require('./character');
+const { isInfant } = require('./development');
 
 class World {
   constructor(config) {
@@ -13,6 +14,7 @@ class World {
     this.grid = [];
     this.buildings = {};
     this.characters = [];
+    this.deceased = [];
     this.activityLog = [];
     this.maxLogEntries = config.simulation.maxLogEntries;
 
@@ -174,7 +176,6 @@ class World {
   }
 
   advanceClock(timePerTick) {
-    this.tick++;
     this.time.minute += timePerTick;
     while (this.time.minute >= 60) {
       this.time.minute -= 60;
@@ -229,11 +230,11 @@ class World {
 
   getCharactersNear(x, y, radius = 2) {
     return this.characters.filter(c =>
-      Math.abs(c.pos.x - x) <= radius && Math.abs(c.pos.y - y) <= radius
+      !isInfant(c) && Math.abs(c.pos.x - x) <= radius && Math.abs(c.pos.y - y) <= radius
     );
   }
 
-  toJSON() {
+  toJSON(calendar) {
     return {
       tick: this.tick,
       time: { ...this.time },
@@ -242,7 +243,7 @@ class World {
       gridHeight: this.gridHeight,
       grid: this.grid,
       buildings: this.buildings,
-      characters: this.characters.map(c => c.toDetail()),
+      characters: this.characters.map(c => c.toDetail(calendar)),
       activityLog: this.activityLog.slice(-50)
     };
   }

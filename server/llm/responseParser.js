@@ -1,6 +1,6 @@
 const { ACTIONS } = require('../simulation/actions');
 
-const VALID_ACTIONS = new Set(Object.values(ACTIONS));
+const VALID_ACTIONS = new Map(Object.values(ACTIONS).map(action => [action.toLowerCase(), action]));
 
 const VALID_EMOTIONS = new Set([
   'happy', 'sad', 'angry', 'anxious', 'hopeful', 'jealous', 'guilty',
@@ -23,7 +23,7 @@ class ResponseParser {
       if (index < 0 || index >= characterCount) continue;
 
       const parsed = this.parseLine(content);
-      results.push({ index, ...parsed });
+      if (parsed && !results.some(result => result.index === index)) results.push({ index, ...parsed });
     }
 
     return results;
@@ -31,7 +31,7 @@ class ResponseParser {
 
   parseLine(content) {
     const result = {
-      action: { type: 'idle' },
+      action: null,
       say: null,
       think: null,
       emotion: null
@@ -48,10 +48,11 @@ class ResponseParser {
       switch (key) {
         case 'ACT': {
           const [actionType, ...targetParts] = value.split(',');
-          const type = actionType.trim().toLowerCase();
-          const target = targetParts.join(',').trim().toLowerCase() || null;
+          const call = actionType.trim().match(/^([a-zA-Z]+)\s*\(([^()]*)\)$/);
+          const type = VALID_ACTIONS.get((call ? call[1] : actionType.trim()).toLowerCase());
+          const target = (call ? call[2] : targetParts.join(',')).trim().toLowerCase() || null;
 
-          if (VALID_ACTIONS.has(type)) {
+          if (type) {
             result.action = { type, target };
             // BUG-14: Infer 'then' action for goto based on destination
             if (type === 'goto' && target) {
@@ -76,7 +77,7 @@ class ResponseParser {
       }
     }
 
-    return result;
+    return result.action ? result : null;
   }
 
   // BUG-14: Infer what to do upon arrival at a building

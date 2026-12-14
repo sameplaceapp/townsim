@@ -17,17 +17,23 @@
         <span class="town-icon">&#x1F333;</span>
         <span class="town-name">Willowbrook</span>
       </div>
-      <div class="topbar-center">
-        <span class="day-display" id="day-display">Day 1</span>
-        <span class="time-display" id="time-display">06:00</span>
-        <span class="phase-display" id="phase-display">Morning</span>
+      <div class="topbar-center" role="status" aria-label="Simulation status">
+        <span class="day-display" id="year-display">Year —</span>
+        <span class="day-display" id="day-display">Day —</span>
+        <span class="time-display" id="time-display">--:--</span>
+        <span class="phase-display" id="phase-display"></span>
         <span class="phase-dot" id="phase-dot"></span>
-        <span class="connection-dot connected" id="connection-dot" title="Connected"></span>
+        <span class="simulation-status" id="simulation-status">—</span>
+        <span class="population-status"><span id="char-count">—</span> residents</span>
+        <span class="connection-dot disconnected" id="connection-dot" aria-hidden="true"></span>
+        <span class="connection-status" id="connection-status">Connecting</span>
       </div>
       <div class="topbar-right">
+        <button type="button" id="history-open" class="history-open" aria-controls="history-panel" aria-expanded="false">&#x1F4D6; History</button>
+        <button type="button" id="town-stats-open" class="history-open" aria-controls="town-stats-panel" aria-expanded="false">&#x1F4CA; Stats</button>
         <div class="speed-group" id="controls">
           <button class="speed-btn pause" id="btn-pause" title="Pause">| |</button>
-          <button class="speed-btn active" id="btn-1x" title="Normal speed">&gt;</button>
+          <button class="speed-btn" id="btn-1x" title="Normal speed">&gt;</button>
           <button class="speed-btn" id="btn-2x" title="Fast">&gt;&gt;</button>
           <button class="speed-btn" id="btn-5x" title="Fastest">&gt;&gt;&gt;</button>
         </div>
@@ -45,14 +51,86 @@
       <!-- Toast notifications -->
       <div class="toast-stack" id="toast-stack"></div>
 
+      <aside id="town-stats-panel" class="town-stats-panel" aria-label="Town statistics" hidden>
+        <div class="history-header"><div><span class="history-kicker">A RECORD OF OUR TOWN</span><h2>Town Statistics</h2></div>
+          <button id="town-stats-close" type="button" aria-label="Close town statistics">&times;</button></div>
+        <div class="town-stats-body">
+          <p id="town-stats-status" class="history-status" role="status"></p>
+          <div class="town-stats-cards">
+            <div><strong id="town-stats-population">—</strong><span>Residents</span></div>
+            <div><strong id="town-stats-buildings">—</strong><span>Buildings</span></div>
+            <div><strong id="town-stats-events">—</strong><span>Recorded events</span></div>
+          </div>
+          <div class="town-stats-section"><h3>Population over time</h3>
+            <p>Each dot is an observation at the end of a simulation day. Missing days are not estimated.</p>
+            <svg id="town-stats-chart" role="img" aria-label="Population by simulation day" viewBox="0 0 640 200"></svg>
+            <p id="town-stats-empty" hidden>No completed-day observations yet.</p>
+            <details><summary>View observations</summary><ul id="town-stats-observations"></ul></details>
+            <div class="town-stats-actions"><button id="town-stats-older" type="button">Older days</button><button id="town-stats-newer" type="button">Newer days</button></div>
+          </div>
+          <div class="town-stats-section"><h3>Recorded events by category</h3><ul id="town-stats-categories"></ul></div>
+          <button id="town-stats-refresh" type="button">Refresh</button>
+        </div>
+      </aside>
+
+      <section id="welcome-back" class="welcome-back" aria-label="While you were away" hidden>
+        <div class="welcome-header"><div><span class="history-kicker">A LETTER FROM WILLOWBROOK</span><h2>While you were away</h2></div>
+          <button id="welcome-close" type="button" aria-label="Dismiss welcome back">&times;</button></div>
+        <div class="welcome-body"><p id="welcome-time"></p><p id="welcome-quiet" hidden></p>
+          <ul id="welcome-events"></ul><p id="welcome-more"></p>
+          <button id="welcome-retry" type="button" hidden>Try again</button>
+          <button id="welcome-history" type="button">Explore the town history</button></div>
+      </section>
+
+      <aside id="history-panel" class="history-panel" aria-label="Town history" hidden>
+        <div class="history-header"><div><span class="history-kicker">THE TOWN ARCHIVE</span><h2>Willowbrook Chronicle</h2></div>
+          <button id="history-close" type="button" aria-label="Close history">&times;</button></div>
+        <div class="history-filters">
+          <label>Category<select id="history-category"><option value="">All events</option>
+            <option value="relationship_changed">Relationships</option><option value="conflict">Conflicts</option>
+            <option value="life_stage">Life milestones</option>
+            <option value="community_event">Community</option><option value="birthday_milestone">Birthday milestones</option><option value="occupation_changed">Occupations</option>
+            <option value="property_transferred">Property</option><option value="building_constructed">Buildings</option>
+            <option value="settlement_founded">Settlements founded</option><option value="settlement_expanded">Settlements expanded</option>
+            <option value="marriage">Marriage</option><option value="separation">Separation</option><option value="divorce">Divorce</option>
+            <option value="household_formed">Household formation</option><option value="household_relocated">Household moves</option>
+            <option value="birth">Birth</option><option value="death">Death</option></select></label>
+          <label>Resident or ID<input id="history-character" list="history-residents" placeholder="All residents" autocomplete="off"><datalist id="history-residents"></datalist></label>
+          <label>From day<input id="history-from" type="number" min="1" placeholder="Any"></label>
+          <label>To day<input id="history-to" type="number" min="1" placeholder="Any"></label>
+          <div class="history-filter-actions"><button id="history-apply" type="button">Apply filters</button><button id="history-clear" type="button">Clear</button><button id="history-refresh" type="button">Refresh</button></div>
+        </div>
+        <p id="history-status" class="history-status" role="status"></p>
+        <div id="history-list" class="history-list"></div>
+        <div class="history-footer"><button id="history-more" type="button" hidden>Load older events</button></div>
+        <section id="history-detail" class="history-detail" hidden aria-label="Event details"></section>
+      </aside>
+
+      <aside id="family-panel" class="family-panel" aria-label="Family archive" hidden>
+        <div class="history-header"><div><span class="history-kicker">THE FAMILY ARCHIVE</span><h2>Family Tree</h2></div>
+          <button id="family-close" type="button" aria-label="Close family tree">&times;</button></div>
+        <div class="family-toolbar"><button id="family-back" type="button" disabled>← Previous</button><button id="family-refresh" type="button">Refresh</button></div>
+        <p id="family-status" class="history-status" role="status"></p>
+        <div id="family-content" class="family-content"></div>
+      </aside>
+
       <!-- Character Tray (bottom-left) -->
       <div class="floating-panel" id="character-tray">
         <div class="panel-handle" id="char-tray-handle">
           <span class="panel-title">Townsfolk</span>
-          <span class="panel-badge" id="char-count">12</span>
           <span class="collapse-icon">&#x25BC;</span>
         </div>
         <div class="panel-body">
+          <div class="directory-controls" id="directory-controls">
+            <label class="directory-search-label" for="directory-search">Search residents</label>
+            <input id="directory-search" type="search" placeholder="Search by name" autocomplete="off">
+            <div class="directory-filters">
+              <label for="directory-occupation">Occupation</label>
+              <select id="directory-occupation"><option value="">All occupations</option></select>
+              <button type="button" id="directory-clear">Clear</button>
+            </div>
+            <div id="directory-count" class="directory-count" aria-live="polite"></div>
+          </div>
           <!-- Roster mode -->
           <div id="char-roster" class="char-roster"></div>
           <!-- Detail mode (hidden by default) -->
@@ -95,6 +173,10 @@
   <script src="js/renderer.js"></script>
   <script src="js/notifications.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/history.js"></script>
+  <script src="js/family-tree.js"></script>
+  <script src="js/welcome.js"></script>
+  <script src="js/town-statistics.js"></script>
   <script src="js/input.js"></script>
   <script src="js/main.js"></script>
 </body>

@@ -6,24 +6,47 @@ class UI {
 
     // Elements
     this.dayDisplayEl = document.getElementById('day-display');
+    this.yearDisplayEl = document.getElementById('year-display');
     this.timeDisplayEl = document.getElementById('time-display');
     this.phaseDisplayEl = document.getElementById('phase-display');
     this.phaseDotEl = document.getElementById('phase-dot');
     this.connectionDotEl = document.getElementById('connection-dot');
+    this.connectionStatusEl = document.getElementById('connection-status');
+    this.simulationStatusEl = document.getElementById('simulation-status');
+    this.connected = false;
     this.charRosterEl = document.getElementById('char-roster');
     this.charDetailEl = document.getElementById('char-detail');
     this.charCountEl = document.getElementById('char-count');
+    this.directoryControlsEl = document.getElementById('directory-controls');
+    this.directorySearchEl = document.getElementById('directory-search');
+    this.directoryOccupationEl = document.getElementById('directory-occupation');
+    this.directoryCountEl = document.getElementById('directory-count');
+    this.directoryCharacters = [];
+    this.nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
     this.eventListEl = document.getElementById('event-list');
 
     this.buildings = {};
     this.onSelectCallback = null;
+    this.onDirectorySelect = null;
     this.onFollowCallback = null;
+    this.onFamilyTree = null;
     this.notifications = new NotificationManager();
     this._lastLogEntries = null;
+    this._drama = { activeStorylines: [], resolvedStorylines: [] };
+    this._dramaCharacters = [];
 
     this.setupPanelCollapse();
     this.setupEventFilters();
     this.setupKeyboardShortcuts();
+    const refreshDirectory = () => { this._lastRosterKey = null; this.updateCharacterList(this.directoryCharacters); };
+    this.directorySearchEl.addEventListener('input', refreshDirectory);
+    this.directoryOccupationEl.addEventListener('change', refreshDirectory);
+    document.getElementById('directory-clear').addEventListener('click', () => {
+      this.directorySearchEl.value = '';
+      this.directoryOccupationEl.value = '';
+      refreshDirectory();
+      this.directorySearchEl.focus();
+    });
   }
 
   setBuildings(buildings) {
@@ -43,11 +66,19 @@ class UI {
 
   // ---- Time display ----
 
+  setCalendar(calendar) {
+    this.calendarDaysPerYear = Number.isSafeInteger(calendar?.daysPerYear) && calendar.daysPerYear > 0 ? calendar.daysPerYear : null;
+  }
+
   updateTime(timeString, phase) {
+    if (!this.connected) return;
     // Parse the timeString (e.g. "Day 3 14:30")
     const match = timeString.match(/Day\s+(\d+)\s+(\d{2}:\d{2})/);
     if (match) {
       this.dayDisplayEl.textContent = `Day ${match[1]}`;
+      if (this.yearDisplayEl && this.calendarDaysPerYear) {
+        this.yearDisplayEl.textContent = `Year ${Math.floor((Number(match[1]) - 1) / this.calendarDaysPerYear) + 1}`;
+      }
       this.timeDisplayEl.textContent = match[2];
     } else {
       this.timeDisplayEl.textContent = timeString;
@@ -73,13 +104,29 @@ class UI {
   }
 
   setStatus(text) {
-    if (text === 'Connected' || text === 'Running') {
+    this.connected = text === 'Connected';
+    if (this.connected) {
       this.connectionDotEl.className = 'connection-dot connected';
       this.connectionDotEl.title = 'Connected';
+      this.connectionStatusEl.textContent = 'Connected';
     } else {
       this.connectionDotEl.className = 'connection-dot disconnected';
       this.connectionDotEl.title = text;
+      this.connectionStatusEl.textContent = text === 'Connecting' ? 'Connecting' : 'Disconnected';
+      this.dayDisplayEl.textContent = 'Day —';
+      if (this.yearDisplayEl) this.yearDisplayEl.textContent = 'Year —';
+      this.timeDisplayEl.textContent = '--:--';
+      this.phaseDisplayEl.textContent = '';
+      this.phaseDotEl.style.background = 'transparent';
+      this.simulationStatusEl.textContent = '—';
+      this.charCountEl.textContent = '—';
     }
+  }
+
+  updateSimulationStatus(timing, population) {
+    if (!this.connected) return;
+    this.simulationStatusEl.textContent = timing.paused ? `Paused · ${timing.speed}×` : `Running ${timing.speed}×`;
+    this.charCountEl.textContent = String(population);
   }
 
   // ---- Character selection ----
@@ -146,7 +193,7 @@ class UI {
     };
     if (socialLabels[activity]) {
       if (data.target) {
-        const t = characters ? characters.find(c => c.id === data.target) : null;
+        const t = characters instanceof Map ? characters.get(data.target) : characters ? characters.find(c => c.id === data.target) : null;
         return socialLabels[activity] + ' ' + (t ? t.name : data.target);
       }
       return socialLabels[activity].replace(' with', '').replace(' to', '');
@@ -158,49 +205,70 @@ class UI {
   // ---- Character Roster (list mode) ----
 
   updateCharacterList(characters) {
-    if (!this.charRosterEl || !characters || characters.length === 0) return;
+    if (!this.charRosterEl || !characters) return;
+    this.directoryCharacters = characters;
 
-    this.charCountEl.textContent = characters.length;
-
-    // If detail is visible, show avatar strip instead
-    if (this.selectedCharId && this.charDetailEl.style.display !== 'none') {
-      this.renderAvatarStrip(characters);
-      return;
+    if (this.selectedCharId && !this.allowMissingSelection && !characters.some(c => c.id === this.selectedCharId)) {
+      if (this.followingCharId === this.selectedCharId) {
+        this.followingCharId = null;
+        if (this.onFollowCallback) this.onFollowCallback(null);
+      }
+      this.selectedCharId = null;
+      this.charDetailEl.style.display = 'none';
     }
 
-    // BUG-11: Only rebuild DOM when roster data actually changed
-    const rosterKey = characters.map(c =>
-      `${c.id}:${c.activity}:${c.inside ? 1 : 0}:${c.id === this.selectedCharId ? 1 : 0}`
-    ).join('|');
+    const inDetail = !!this.selectedCharId && this.charDetailEl.style.display !== 'none';
+    this.directoryControlsEl.hidden = inDetail;
+    if (inDetail) {
+      const stripKey = JSON.stringify(characters.map(c => [c.id, c.name, c.color, c.id === this.selectedCharId]));
+      if (this._lastStripKey !== stripKey) {
+        this.renderAvatarStrip(characters);
+        this._lastStripKey = stripKey;
+      }
+      this._lastRosterKey = null;
+      return;
+    }
+    this._lastStripKey = null;
+
+    const search = this.directorySearchEl.value.trim().toLocaleLowerCase();
+    const selectedJob = this.directoryOccupationEl.value;
+    const jobs = [...new Set(characters.map(c => c.job).filter(job => typeof job === 'string' && job.trim()))];
+    if (selectedJob && !jobs.includes(selectedJob)) jobs.push(selectedJob);
+    jobs.sort(this.nameCollator.compare);
+    const jobsKey = JSON.stringify(jobs);
+    if (this._lastJobsKey !== jobsKey) {
+      this.directoryOccupationEl.innerHTML = '<option value="">All occupations</option>' +
+        jobs.map(job => `<option value="${this.escapeHtml(job)}">${this.escapeHtml(job)}</option>`).join('');
+      this.directoryOccupationEl.value = selectedJob;
+      this._lastJobsKey = jobsKey;
+    }
+
+    const filtered = characters.filter(c => (c.name || '').toLocaleLowerCase().includes(search) &&
+      (!selectedJob || c.job === selectedJob)).sort((a, b) =>
+        this.nameCollator.compare(a.name || '', b.name || '') || this.nameCollator.compare(a.id, b.id));
+    this.directoryCountEl.textContent = `${filtered.length} of ${characters.length} residents`;
+    const byId = new Map(characters.map(c => [c.id, c]));
+    const rosterKey = JSON.stringify(filtered.map(c => [c.id, c.name, c.job, c.lifecycle, c.color, c.activity,
+      c.inside, c.activityData?.target, c.activityData?.destination, byId.get(c.activityData?.target)?.name]));
     if (this._lastRosterKey === rosterKey) return;
     this._lastRosterKey = rosterKey;
-
-    const items = characters.map(char => {
+    this.charRosterEl.innerHTML = filtered.length ? filtered.map(char => {
       const emoji = this.getActivityEmoji(char.activity);
-      const actText = this.getActivityText(char, characters);
-      const sel = char.id === this.selectedCharId ? ' selected' : '';
+      const actText = this.getActivityText(char, byId);
       const insideTag = char.inside ? '<span class="char-inside-badge">IN</span>' : '';
-      const isDramatic = ['flirt', 'argue', 'confess', 'confront', 'cry', 'stormOff'].includes(char.activity);
-      const dramaIndicator = isDramatic ? '<span class="char-drama-indicator">!</span>' : '';
-
-      const safeName = this.escapeHtml(char.name);
-      const safeActText = this.escapeHtml(actText);
-      return `<div class="char-roster-item${sel}" data-char-id="${this.escapeHtml(char.id)}">
-        <span class="char-avatar-circle" style="background:${char.color || '#aaa'}">${safeName[0]}</span>
-        <span class="char-roster-name">${safeName}</span>
-        ${insideTag}
-        ${dramaIndicator}
-        <span class="char-roster-activity">${emoji} ${safeActText}</span>
-      </div>`;
-    }).join('');
-
-    this.charRosterEl.innerHTML = items;
+      const safeName = this.escapeHtml(char.name || 'Unnamed');
+      const labels = {infant:'Infant / toddler',child:'Child',teen:'Teenager'};
+      const job = this.escapeHtml(labels[char.lifecycle] || char.job || 'Unassigned');
+      return `<button type="button" class="char-roster-item" data-char-id="${this.escapeHtml(char.id)}">
+        <span class="char-avatar-circle" style="background:${this.escapeHtml(char.color || '#aaa')}">${safeName[0]}</span>
+        <span class="char-roster-identity"><span class="char-roster-name">${safeName}</span><span class="char-roster-job">${job}</span></span>
+        ${insideTag}<span class="char-roster-activity">${emoji} ${this.escapeHtml(actText)}</span>
+      </button>`;
+    }).join('') : '<div class="directory-empty">No residents match these filters.</div>';
 
     this.charRosterEl.querySelectorAll('.char-roster-item').forEach(el => {
       el.addEventListener('click', () => {
-        const id = el.dataset.charId;
-        this.selectCharacter(id);
-        if (this.onSelectCallback) this.onSelectCallback(id);
+        if (this.onDirectorySelect) this.onDirectorySelect(el.dataset.charId);
       });
     });
   }
@@ -217,8 +285,7 @@ class UI {
     this.charRosterEl.querySelectorAll('.char-avatar-circle').forEach(el => {
       el.addEventListener('click', () => {
         const id = el.dataset.charId;
-        this.selectCharacter(id);
-        if (this.onSelectCallback) this.onSelectCallback(id);
+        if (this.onDirectorySelect) this.onDirectorySelect(id);
       });
     });
   }
@@ -309,20 +376,54 @@ class UI {
     }
 
     const isFollowing = this.followingCharId === char.id;
+    const partner = char.partnerId ? characters.find(c => c.id === char.partnerId) : null;
+    const partnerHtml = char.partnerId
+      ? partner
+        ? `<button type="button" class="partner-link" id="detail-partner">${this.escapeHtml(partner.name)} ↗</button>`
+        : `<span>${this.escapeHtml(char.partnerId)} (not currently in town)</span>`
+      : '<span>Single</span>';
+    const personLink = id => {
+      const person = characters.find(c => c.id === id);
+      return person ? `<button type="button" class="partner-link marital-person" data-person-id="${this.escapeHtml(id)}">${this.escapeHtml(person.name)} ↗</button>`
+        : `<button type="button" class="partner-link marital-person" data-person-id="${this.escapeHtml(id)}">${this.escapeHtml(id)} ↗</button>`;
+    };
+    const maritalLabels = { married:'Married', separated:'Separated', divorced:'Divorced', widowed:'Widowed', never_married:'Never married' };
+    const maritalStatus = maritalLabels[char.maritalStatus] || 'Never married';
+    const spouseHtml = char.spouseId ? `<div>Spouse: ${personLink(char.spouseId)}</div>` : '';
+    const previousHtml = Array.isArray(char.previousSpouses) && char.previousSpouses.length
+      ? `<div>Previous spouses: ${char.previousSpouses.map(p => personLink(p.id)).join(' ')}</div>` : '';
+    const residence = char.householdResidenceId && this.buildings[char.householdResidenceId];
+    const residenceName = residence?.name || char.householdResidenceId || 'Unassigned';
+    const housemates = char.householdId ? characters.filter(c => c.householdId === char.householdId && c.id !== char.id) : [];
+    const housematesHtml = housemates.length ? housemates.map(person => personLink(person.id)).join(' ') : 'Lives alone';
+    const parentsHtml = char.parentIds?.length ? `<div>Parents: ${char.parentIds.map(personLink).join(' ')}</div>` : '';
+    const careHtml = char.careArrangement === 'community' ? '<div>Care: Community</div>' : char.caregiverId ? `<div>Caregiver: ${personLink(char.caregiverId)}</div>` : '';
 
     this.charDetailEl.innerHTML = `
       <div class="char-detail-nav">
         <button class="back-btn" id="detail-back">&larr; All</button>
-        <button class="follow-btn${isFollowing ? ' active' : ''}" id="detail-follow">${isFollowing ? 'Unfollow' : 'Follow'}</button>
+        <button class="back-btn" id="detail-family" type="button">Family tree</button>
+        ${char.deceased?'':`<button class="follow-btn${isFollowing ? ' active' : ''}" id="detail-follow">${isFollowing ? 'Unfollow' : 'Follow'}</button>`}
       </div>
       <div class="char-detail-header">
         <div class="char-detail-avatar" style="background:${char.color}">${this.escapeHtml(char.name[0])}</div>
         <div class="char-detail-info">
           <div class="char-detail-name">${this.escapeHtml(char.name)}</div>
+          ${char.deceased ? `<div class="char-detail-job">Deceased · Age ${char.ageAtDeath} · Day ${char.diedAt.day}, ${String(char.diedAt.hour).padStart(2,'0')}:${String(char.diedAt.minute).padStart(2,'0')}</div>` : ''}
           <div class="char-detail-job">${this.escapeHtml(char.job)}</div>
+          ${Number.isSafeInteger(char.age) && Number.isSafeInteger(char.birthday) ? `<div class="char-detail-job">Age ${char.age} · Birthday: day ${char.birthday} of the year</div>` : ''}
+          <div class="char-detail-job">${this.escapeHtml(({infant:'Infant / toddler',child:'Child',teen:'Teenager',adult:'Adult',dependent:'Infant / toddler'})[char.lifecycle] || 'Adult')}</div>
+          ${char.interest ? `<div class="char-detail-job">Interest: ${this.escapeHtml(char.interest)}</div>` : ''}
+          ${char.aspiration ? `<div class="char-detail-job">Aspiration: ${this.escapeHtml(char.aspiration)}</div>` : ''}
           ${traitsHtml}
         </div>
       </div>
+      <div class="char-section"><div class="char-section-title">Partnership</div>${partnerHtml}</div>
+      <div class="char-section"><div class="char-section-title">Marital status</div><div>${maritalStatus}</div>${spouseHtml}${previousHtml}</div>
+      <div class="char-section"><div class="char-section-title">Household</div><div>Residence: ${this.escapeHtml(residenceName)}</div><div>Housemates: ${housematesHtml}</div>${parentsHtml}${careHtml}</div>
+      ${char.childrenIds?.length ? `<div class="char-section"><div class="char-section-title">Children</div>${char.childrenIds.map(personLink).join(' ')}</div>` : ''}
+      ${char.deceased && char.milestones?.length ? `<div class="char-section"><div class="char-section-title">Remembered events</div>${char.milestones.map(e=>`<div>Day ${e.time.day}: ${this.escapeHtml(e.description)}</div>`).join('')}</div>` : ''}
+      ${char.deceased ? '' : `
       <div class="char-section">
         <div class="char-section-title">Needs</div>
         ${needBars}
@@ -335,10 +436,20 @@ class UI {
         ${speechHtml}
         ${thoughtHtml}
       </div>
+      `}
       ${relsHtml}
     `;
 
     // Wire back button
+    document.getElementById('detail-family').addEventListener('click', () => {
+      if (this.onFamilyTree) this.onFamilyTree(char.id);
+    });
+    if (partner) document.getElementById('detail-partner').addEventListener('click', () => {
+      if (this.onDirectorySelect) this.onDirectorySelect(partner.id);
+    });
+    this.charDetailEl.querySelectorAll('.marital-person').forEach(el => el.addEventListener('click', () => {
+      if (this.onDirectorySelect) this.onDirectorySelect(el.dataset.personId);
+    }));
     document.getElementById('detail-back').addEventListener('click', () => {
       this.selectedCharId = null;
       this.charDetailEl.style.display = 'none';
@@ -347,7 +458,7 @@ class UI {
     });
 
     // Wire follow button
-    document.getElementById('detail-follow').addEventListener('click', () => {
+    document.getElementById('detail-follow')?.addEventListener('click', () => {
       if (this.followingCharId === char.id) {
         this.followingCharId = null;
       } else {
@@ -362,6 +473,9 @@ class UI {
 
   updateLog(entries) {
     if (!entries || entries.length === 0) return;
+    const logKey = this.activeFilter === 'drama' ? JSON.stringify(entries) : null;
+    const logChanged = logKey !== this._lastLogKey;
+    this._lastLogKey = logKey;
     this._lastLogEntries = entries;
 
     // Generate toast notifications for dramatic events
@@ -373,10 +487,20 @@ class UI {
       }
     }
 
-    this.renderEventFeed(entries);
+    if (this.activeFilter !== 'drama') this.renderEventFeed(entries);
+    else if (logChanged) this.renderDrama();
   }
 
   renderEventFeed(entries) {
+    if (this.activeFilter === 'drama') {
+      this.renderDrama();
+      return;
+    }
+    this.eventListEl.innerHTML = this.renderEventEntries(entries);
+    this.wireEventLinks();
+  }
+
+  renderEventEntries(entries) {
     const classified = entries.slice().reverse().map(entry => {
       const text = entry.text || '';
       const { category, icon } = this.notifications.classifyEvent(text);
@@ -384,7 +508,7 @@ class UI {
     });
 
     // Render event feed with active filter
-    this.eventListEl.innerHTML = classified
+    return classified
       .filter(entry => {
         if (this.activeFilter === 'all') return true;
         if (this.activeFilter === 'drama') return ['conflict', 'romance'].includes(entry.category);
@@ -410,6 +534,9 @@ class UI {
           </div>`;
       }).join('');
 
+  }
+
+  wireEventLinks() {
     // Wire click handlers on character name links
     this.eventListEl.querySelectorAll('.char-name-link').forEach(el => {
       el.addEventListener('click', (e) => {
@@ -420,6 +547,49 @@ class UI {
         }
       });
     });
+  }
+
+  updateDrama(drama, characters) {
+    const shown = story => [story.id, story.type, story.title, story.description, story.outcome,
+      story.resolution, story.participants, story.startTick, story.startDay, story.resolutionDay, story.resolvedDay];
+    const key = JSON.stringify([(drama.activeStorylines || []).map(shown),
+      (drama.resolvedStorylines || []).map(shown), characters.map(c => [c.id, c.name])]);
+    if (key === this._lastDramaKey) return;
+    this._lastDramaKey = key;
+    this._drama = drama;
+    this._dramaCharacters = characters;
+    if (this.activeFilter === 'drama') this.renderDrama();
+  }
+
+  renderDrama() {
+    const drama = this._drama;
+    const resolved = (drama.resolvedStorylines || []).slice().reverse().slice(0, 10);
+    const resolvedIds = new Set(resolved.map(s => s.id).filter(Boolean));
+    const active = (drama.activeStorylines || []).filter(s => !s.id || !resolvedIds.has(s.id))
+      .slice().sort((a, b) => {
+        if (Number.isFinite(a.startTick) && Number.isFinite(b.startTick)) return b.startTick - a.startTick;
+        return (b.startDay ?? -1) - (a.startDay ?? -1);
+      });
+    const names = new Map(this._dramaCharacters.map(c => [c.id, c.name]));
+    const renderStory = (story, isResolved) => {
+      const title = story.title || (story.type || 'Storyline').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+      const detail = isResolved ? (story.outcome || story.resolution || story.description) : story.description;
+      const participants = (story.participants || []).map(id => names.get(id) || id).join(', ');
+      const day = isResolved ? (story.resolutionDay ?? story.resolvedDay) : story.startDay;
+      return `<div class="event-card drama storyline-card"><div class="event-body">
+        <div class="storyline-title">${this.escapeHtml(String(title))}</div>
+        ${detail && typeof detail === 'string' ? `<div class="event-text">${this.escapeHtml(detail)}</div>` : ''}
+        ${participants ? `<div class="storyline-meta">${this.escapeHtml(participants)}</div>` : ''}
+        ${Number.isFinite(day) ? `<div class="storyline-meta">${isResolved ? 'Resolved' : 'Started'} Day ${day}</div>` : ''}
+      </div></div>`;
+    };
+    const activity = this._lastLogEntries ? this.renderEventEntries(this._lastLogEntries) : '';
+    this.eventListEl.innerHTML = `<section class="storyline-section"><h3>Active Drama</h3>
+      ${active.length ? active.map(s => renderStory(s, false)).join('') : '<p class="storyline-empty">No active drama right now.</p>'}
+      </section><section class="storyline-section"><h3>Recently Resolved</h3>
+      ${resolved.length ? resolved.map(s => renderStory(s, true)).join('') : '<p class="storyline-empty">No resolved drama yet.</p>'}</section>
+      ${activity ? `<section class="storyline-section"><h3>Drama Activity</h3>${activity}</section>` : ''}`;
+    this.wireEventLinks();
   }
 
   // ---- Panel Collapse ----
@@ -452,9 +622,7 @@ class UI {
         btn.classList.add('active');
         this.activeFilter = btn.dataset.filter;
         // Re-render immediately with stored entries
-        if (this._lastLogEntries) {
-          this.renderEventFeed(this._lastLogEntries);
-        }
+        this.renderEventFeed(this._lastLogEntries || []);
       });
     });
   }
@@ -464,7 +632,7 @@ class UI {
   setupKeyboardShortcuts() {
     document.addEventListener('keydown', (e) => {
       // Don't capture if typing in an input
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(e.target.tagName) || e.target.isContentEditable) return;
 
       switch (e.key) {
         case ' ':

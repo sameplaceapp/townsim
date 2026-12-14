@@ -7,8 +7,9 @@ const DRAMA_RULES = {
   maxActiveStorylines: 3,
   minTimeBetweenClimax: 72,     // 12 game-hours between climactic events
   cooldownAfterResolution: 144,  // 1 game-day cooldown
-  tensionDecayRate: 0.005,
-  tensionBoostOnEvent: 0.15,
+  // Give paced interactions time to build a storyline across several days.
+  tensionDecayRate: 0.0005,
+  tensionBoostOnEvent: 0.25,
   climaxThreshold: 0.85,
   boredThreshold: 0.3,
   maxTensionPerCharacter: 2,
@@ -51,6 +52,7 @@ const STORYLINE_TYPES = {
 class DramaEngine {
   constructor(world) {
     this.world = world;
+    this.historyIntegration = null;
     this.activeStorylines = [];
     this.resolvedStorylines = [];
     this.characterDrama = {};   // Per-character drama state
@@ -59,6 +61,66 @@ class DramaEngine {
     this.lastSeedCheck = 0;
     this.lastClimaxTick = 0;
     this.storylineCounter = 0;
+    const settings = world.config?.drama || {};
+    const bounded = (value, fallback, max) => Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : fallback;
+    this.pacing = {
+      eventChance: bounded(settings.eventChance, 0.12, 1),
+      conflictFrequency: bounded(settings.conflictFrequency, 0.4, 1),
+      romanceFrequency: bounded(settings.romanceFrequency, 0.5, 1),
+      cooldownHours: bounded(settings.cooldownHours, 18, 720)
+    };
+    // Absolute simulated minutes, not wall-clock time or speed-dependent timers.
+    this.lastMajorByCharacter = Object.create(null);
+  }
+
+  simulationMinute() {
+    const { day, hour, minute } = this.world.time;
+    return (day - 1) * 1440 + hour * 60 + minute;
+  }
+
+  canInteract(a, b) {
+    if (!a || !b || a.id === b.id || b.activity === 'sleep') return false;
+    if (a.inside || b.inside) return a.inside && b.inside && a.location === b.location;
+    return Math.abs(a.pos.x - b.pos.x) <= 2 && Math.abs(a.pos.y - b.pos.y) <= 2;
+  }
+
+  isReady(ids, now, continuation = []) {
+    return ids.every(id => {
+      const last = this.lastMajorByCharacter[id];
+      return last === undefined || (continuation.includes(id) && last === now) || now - last >= this.pacing.cooldownHours * 60;
+    });
+  }
+
+  chance(category, character) {
+    const traits = character?.personality || [];
+    let factor = 1;
+    if (category === 'romance' && traits.includes('flirtatious')) factor *= 1.5;
+    if (category === 'conflict' && traits.includes('grumpy')) factor *= 1.5;
+    if (traits.includes('cautious')) factor *= 0.6;
+    const categoryFrequency = category === 'romance' ? this.pacing.romanceFrequency : this.pacing.conflictFrequency;
+    return Math.random() < Math.min(1, this.pacing.eventChance * categoryFrequency * factor);
+  }
+
+  allowAction(actor, target, action) {
+    const category = ['flirt', 'confess'].includes(action) ? 'romance' :
+      ['argue', 'confront', 'stormOff'].includes(action) ? 'conflict' : null;
+    if (!category) return true;
+    const now = this.simulationMinute();
+    const participants = target ? [actor.id, target.id] : [actor.id];
+    if (!this.isReady(participants, now)) return false;
+    const rel = target && actor.relationships[target.id];
+    if (action === 'stormOff') {
+      if (!['angry', 'bitter', 'sad'].includes(actor.mood)) return false;
+    } else {
+      if (!this.canInteract(actor, target) || !rel) return false;
+      if (category === 'conflict' && !(rel.affection < 4.5 || rel.trust < 3.5)) return false;
+      if (action === 'flirt' && !(rel.attraction >= 3 ||
+          ((actor.personality || []).includes('flirtatious') && rel.affection >= 5))) return false;
+      if (action === 'confess' && !(rel.attraction >= 5 && rel.affection >= 5 && (rel.interactionCount || 0) >= 3)) return false;
+    }
+    if (!this.chance(category, actor)) return false;
+    for (const id of participants) this.lastMajorByCharacter[id] = now;
+    return true;
   }
 
   // Called every tick from engine.js
@@ -78,6 +140,7 @@ class DramaEngine {
     this.activeStorylines = this.activeStorylines.filter(s => {
       if (s.phase === 'aftermath' && tick - s.lastEventTick > DRAMA_RULES.cooldownAfterResolution) {
         this.resolvedStorylines.push(s);
+        if (this.historyIntegration) this.historyIntegration.storyline(s, 'concluded');
         return false;
       }
       return true;
@@ -101,6 +164,12 @@ class DramaEngine {
   updateStorylinePhase(story, tick) {
     const tension = story.tension;
     const age = tick - story.startTick;
+    // Older saves have no startMinute; reconstruct elapsed simulated time
+    // from the original tick cadence without changing their saved format.
+    const sim = this.world.config?.simulation;
+    const minutesPerTick = sim?.tickInterval && sim?.minuteInterval ? sim.tickInterval / sim.minuteInterval : 10;
+    const ageMinutes = Number.isFinite(story.startMinute)
+      ? this.simulationMinute() - story.startMinute : age * minutesPerTick;
 
     switch (story.phase) {
       case 'setup':
@@ -110,9 +179,18 @@ class DramaEngine {
         break;
       case 'tension_building':
         if (tension >= DRAMA_RULES.climaxThreshold &&
-            tick - this.lastClimaxTick >= DRAMA_RULES.minTimeBetweenClimax) {
+            tick - this.lastClimaxTick >= DRAMA_RULES.minTimeBetweenClimax &&
+            this.isReady(story.participants, this.simulationMinute()) &&
+            this.chance(story.type === 'love_triangle' || story.type === 'forbidden_friendship' ? 'romance' : 'conflict',
+              this.world.characters.find(c => c.id === story.participants[0]))) {
           story.phase = 'climax';
+          if (this.historyIntegration) this.historyIntegration.storyline(story, 'climax');
           this.lastClimaxTick = tick;
+          for (const id of story.participants) this.lastMajorByCharacter[id] = this.simulationMinute();
+        } else if (ageMinutes >= 7 * 1440 && tension < 0.1) {
+          // A story that fizzles out can resolve quietly instead of lasting forever.
+          story.phase = 'resolution';
+          story.lastEventTick = tick;
         }
         break;
       case 'climax':
@@ -154,7 +232,7 @@ class DramaEngine {
 
     // Update existing storylines with this event
     for (const story of this.activeStorylines) {
-      if (story.participants.includes(charA.id) || story.participants.includes(charB.id)) {
+      if (story.participants.includes(charA.id) && story.participants.includes(charB.id)) {
         const isRelevant = this.isRelevantToStoryline(story, charA, charB, action);
         if (isRelevant) {
           story.tension = Math.min(1, story.tension + DRAMA_RULES.tensionBoostOnEvent);
@@ -283,11 +361,11 @@ class DramaEngine {
               s.participants.includes(charB.id)
             );
             if (!alreadyInTriangle) {
-              this.createStoryline('love_triangle', {
+              const created = this.createStoryline('love_triangle', {
                 participants: [charA.id, charB.id, other.id],
                 roles: { pursuer: charA.id, target: charB.id, rival: other.id }
-              }, tick);
-              break;
+              }, tick, [charA.id, charB.id]);
+              if (created) return;
             }
           }
         }
@@ -304,10 +382,11 @@ class DramaEngine {
           s.participants.includes(charB.id)
         );
         if (!alreadyRivals) {
-          this.createStoryline('rivalry', {
+          const created = this.createStoryline('rivalry', {
             participants: [charA.id, charB.id],
             roles: { rival_a: charA.id, rival_b: charB.id }
-          }, tick);
+          }, tick, [charA.id, charB.id]);
+          if (created) return;
         }
       }
     }
@@ -325,13 +404,32 @@ class DramaEngine {
           this.createStoryline('grudge_match', {
             participants: [charA.id, charB.id],
             roles: { aggrieved: charB.id, offender: charA.id }
-          }, tick);
+          }, tick, [charA.id, charB.id]);
         }
       }
     }
   }
 
-  createStoryline(type, config, tick) {
+  createStoryline(type, config, tick, continuation = []) {
+    if (this.activeStorylines.length >= DRAMA_RULES.maxActiveStorylines) return null;
+    // Avoid immediately reseeding the same social situation after a quiet
+    // resolution. Existing saved stories supply the simulated start time.
+    const now = this.simulationMinute();
+    const minutesPerTick = this.world.config?.simulation?.tickInterval / this.world.config?.simulation?.minuteInterval || 10;
+    const recent = [...this.activeStorylines, ...this.resolvedStorylines].some(story => {
+      const start = Number.isFinite(story.startMinute) ? story.startMinute : now - (tick - story.startTick) * minutesPerTick;
+      return now >= start && now - start < 12 * 1440;
+    });
+    if (recent) return null;
+    if(type==='love_triangle'&&this.family){
+      const participants=config.participants.map(id=>this.world.characters.find(c=>c.id===id));
+      if(participants.some((a,i)=>a&&participants.slice(i+1).some(b=>b&&this.family.prohibited(a,b))))return null;
+    }
+    if (!this.isReady(config.participants, now, continuation)) return null;
+    const category = type === 'love_triangle' || type === 'forbidden_friendship' ? 'romance' : 'conflict';
+    const actor = this.world.characters.find(c => c.id === config.participants[0]);
+    if (!continuation.length && !this.chance(category, actor)) return null;
+    for (const id of config.participants) this.lastMajorByCharacter[id] = now;
     const storyline = {
       id: `story_${++this.storylineCounter}`,
       type,
@@ -340,11 +438,13 @@ class DramaEngine {
       phase: 'setup',
       tension: 0.2,
       startTick: tick,
+      startMinute: now,
       lastEventTick: tick,
       events: [{ tick, type: 'storyline_started', details: type }],
       resolved: false
     };
     this.activeStorylines.push(storyline);
+    if (this.historyIntegration) this.historyIntegration.storyline(storyline, 'started');
 
     // Add initial emotions to participants
     for (const charId of config.participants) {
@@ -358,7 +458,7 @@ class DramaEngine {
   seedDrama(tick) {
     const seed = this.findBestSeed(tick);
     if (seed) {
-      this.createStoryline(seed.type, seed, tick);
+      if (!this.createStoryline(seed.type, seed, tick)) return;
 
       // Inject initial emotions
       for (const [charId, emotions] of Object.entries(seed.initialEmotions || {})) {
@@ -371,7 +471,7 @@ class DramaEngine {
   }
 
   findBestSeed(tick) {
-    const chars = this.world.characters;
+    const chars = this.world.characters.filter(c => !c.lifecycle || c.lifecycle === 'adult');
 
     // 1. Look for natural love triangle opportunities
     for (const charA of chars) {
@@ -380,13 +480,14 @@ class DramaEngine {
         const relAB = charA.relationships[charB.id];
         if (!relAB) continue;
 
-        // High interaction count but low attraction = potential crush seed
-        if (relAB.interactionCount > 5 && relAB.affection > 5 && relAB.attraction < 3) {
+        // Only seed a triangle when a real attraction and shared history exist.
+        if (relAB.interactionCount > 5 && relAB.affection > 5 && relAB.attraction >= 3) {
           // Check if charB has a close relationship with someone else
           for (const charC of chars) {
             if (charC.id === charA.id || charC.id === charB.id) continue;
             const relBC = charB.relationships[charC.id];
-            if (relBC && relBC.affection > 6) {
+            const relCB = charC.relationships[charB.id];
+            if (relBC && relBC.affection > 6 && relCB && relCB.attraction >= 3) {
               const alreadyActive = this.activeStorylines.some(s =>
                 s.participants.includes(charA.id) && s.participants.includes(charB.id)
               );
@@ -426,7 +527,8 @@ class DramaEngine {
           const hasConflict = a.personality.some(t =>
             ['ambitious', 'proud', 'competitive'].includes(t)
           );
-          if (hasConflict) {
+          const rel = a.relationships[b.id];
+          if (hasConflict && rel && (rel.affection < 4.5 || rel.trust < 3.5)) {
             return {
               type: 'rivalry',
               participants: [a.id, b.id],
@@ -573,7 +675,8 @@ class DramaEngine {
       townMood: this.townMood,
       lastSeedCheck: this.lastSeedCheck,
       lastClimaxTick: this.lastClimaxTick,
-      storylineCounter: this.storylineCounter
+      storylineCounter: this.storylineCounter,
+      lastMajorByCharacter: this.lastMajorByCharacter
     };
   }
 
@@ -587,6 +690,7 @@ class DramaEngine {
     this.lastSeedCheck = data.lastSeedCheck || 0;
     this.lastClimaxTick = data.lastClimaxTick || 0;
     this.storylineCounter = data.storylineCounter || 0;
+    this.lastMajorByCharacter = Object.assign(Object.create(null), data.lastMajorByCharacter || {});
   }
 }
 
