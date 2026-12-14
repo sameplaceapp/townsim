@@ -1,0 +1,45 @@
+name: Promote Dev to Production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Fast-forward Main
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fetch development branch
+        run: git fetch origin dev
+
+      - name: Verify fast-forward is possible
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/dev; then
+            echo "::error::Main has commits not present in dev. Promotion aborted."
+            exit 1
+          fi
+
+      - name: Promote dev to main
+        run: |
+          git merge --ff-only origin/dev
+          git push origin HEAD:main
+
+      - name: Verify synchronization
+        run: |
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$(git rev-parse origin/dev)"
+          echo "Production successfully promoted."
+          echo "Commit: $(git rev-parse HEAD)"
