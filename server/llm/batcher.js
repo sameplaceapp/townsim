@@ -3,6 +3,19 @@ const { PromptBuilder } = require('./promptBuilder');
 const { ResponseParser } = require('./responseParser');
 const { DecisionCache } = require('./cache');
 const { RequestBudget } = require('./budget');
+const { isAdult } = require('../simulation/development');
+
+// These actions represent a consequential exchange within an established story.
+// Routine greetings, movement and personal needs are handled locally.
+const STORY_ACTIONS = {
+  love_triangle: ['flirt','confess','confront','comfort','apologize'],
+  forbidden_friendship: ['confess','confront','apologize','forgive'],
+  rivalry: ['argue','confront','apologize','forgive'],
+  grudge_match: ['argue','confront','apologize','forgive'],
+  secret_keeper: ['confess','confront','apologize','forgive']
+};
+const SIGNIFICANT_EVENTS = new Set(['flirt','confess','argue','confront','apologize','forgive']);
+const REQUEST_INTERVAL_MINUTES = 12 * 60;
 
 class LLMBatcher {
   constructor(config, world, stats) {
@@ -35,10 +48,22 @@ class LLMBatcher {
       if (cached) this.decisionStats.discarded++;
       return { character: d.character, ...this.generateFallback(d.character) };
     });
-    const meaningful = decisions.filter(d => d.reason === 'encounter' && !reused.has(d));
-    if (this.enabled && meaningful.length && !this.inFlight && Date.now() >= this.cooldownUntil && this.budget.available()) {
+    const drama = this.promptBuilder.dramaEngine;
+    if (!this.enabled || !drama || this.inFlight || Date.now() < this.cooldownUntil || !this.budget.available()) return results;
+    const now = drama?.simulationMinute();
+    if (drama.lastAIRequestMinute != null && now - drama.lastAIRequestMinute < REQUEST_INTERVAL_MINUTES) return results;
+    const meaningful = decisions.filter(d => !reused.has(d)).map(d => {
+      const story = this.significantStory(d.character);
+      return story ? { ...d, storyId: story.id, storyPhase: story.phase, storyType: story.type } : null;
+    }).filter(Boolean);
+    if (meaningful.length) {
+      const selected = meaningful[0];
+      const story = drama.activeStorylines.find(s => s.id === selected.storyId);
+      const batch = meaningful.filter(d => d.storyId === selected.storyId && d.storyPhase === selected.storyPhase).slice(0, this.maxBatchSize);
+      story.aiRequestedPhases = [...(story.aiRequestedPhases || []), story.phase];
+      drama.lastAIRequestMinute = now;
       this.inFlight = true;
-      this.processSingleBatch(meaningful.slice(0, this.maxBatchSize))
+      this.processSingleBatch(batch)
         .catch(() => {
           this.decisionStats.lastBackgroundFailure = { type: 'internal_error', at: new Date().toISOString() };
           console.warn('Background AI decision failed; see AI diagnostics in /api/stats');
@@ -48,8 +73,29 @@ class LLMBatcher {
     return results;
   }
 
+  significantStory(character) {
+    const drama = this.promptBuilder.dramaEngine;
+    if (!drama || !character || !isAdult(character) || !this.world.characters?.includes(character)) return null;
+    return drama.activeStorylines.find(story => STORY_ACTIONS[story.type] &&
+      ['tension_building','climax','resolution'].includes(story.phase) &&
+      !(story.aiRequestedPhases || []).includes(story.phase) &&
+      story.participants.includes(character.id) &&
+      story.events?.some(event => SIGNIFICANT_EVENTS.has(event.type) &&
+        story.participants.includes(event.actor) && story.participants.includes(event.target)) &&
+      this.world.getCharactersNear(character.pos.x, character.pos.y, 2).some(other =>
+        story.participants.includes(other.id) && isAdult(other) && drama.canInteract(character, other)));
+  }
+
   canReuse(character, result) {
     const { type, target } = result.action || {};
+    if (result.storyId) {
+      const story = this.promptBuilder.dramaEngine?.activeStorylines.find(s => s.id === result.storyId);
+      if (!story || story.phase !== result.storyPhase || !story.participants.includes(character.id) ||
+          !STORY_ACTIONS[story.type]?.includes(type)) return false;
+      const other = this.world.getCharactersNear(character.pos.x, character.pos.y, 2).find(person =>
+        person.id === target || person.name?.toLowerCase() === target);
+      if (!other || !story.participants.includes(other.id)) return false;
+    }
     if (['chat','greet','flirt','argue','gift','confess','comfort','confront','apologize','forgive','gossip'].includes(type)) {
       if (!target) return false;
       return this.world.getCharactersNear(character.pos.x, character.pos.y, 2).some(other =>
@@ -148,9 +194,15 @@ class LLMBatcher {
       const p = parsed.find(r => r.index === i);
 
       if (p) {
-        const result = { action: p.action, say: p.say, think: p.think, emotion: p.emotion };
-        this.cache.setKey(keys[i], requestTick, result);
-        results.push({ character: d.character, ...result });
+        const context = d.storyId ? {storyId:d.storyId,storyPhase:d.storyPhase} : {};
+        const result = { action: p.action, say: p.say, think: p.think, emotion: p.emotion, ...context };
+        if (!d.storyId || STORY_ACTIONS[d.storyType]?.includes(p.action.type)) {
+          this.cache.setKey(keys[i], requestTick, result);
+          results.push({ character: d.character, ...result });
+        } else {
+          this.decisionStats.discarded++;
+          results.push({ character: d.character, ...this.generateFallback(d.character) });
+        }
       } else {
         results.push({
           character: d.character,

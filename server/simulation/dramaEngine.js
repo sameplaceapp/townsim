@@ -71,6 +71,7 @@ class DramaEngine {
     };
     // Absolute simulated minutes, not wall-clock time or speed-dependent timers.
     this.lastMajorByCharacter = Object.create(null);
+    this.lastAIRequestMinute = null;
   }
 
   simulationMinute() {
@@ -676,7 +677,8 @@ class DramaEngine {
       lastSeedCheck: this.lastSeedCheck,
       lastClimaxTick: this.lastClimaxTick,
       storylineCounter: this.storylineCounter,
-      lastMajorByCharacter: this.lastMajorByCharacter
+      lastMajorByCharacter: this.lastMajorByCharacter,
+      lastAIRequestMinute: this.lastAIRequestMinute
     };
   }
 
@@ -691,6 +693,7 @@ class DramaEngine {
     this.lastClimaxTick = data.lastClimaxTick || 0;
     this.storylineCounter = data.storylineCounter || 0;
     this.lastMajorByCharacter = Object.assign(Object.create(null), data.lastMajorByCharacter || {});
+    this.lastAIRequestMinute = Number.isSafeInteger(data.lastAIRequestMinute) ? data.lastAIRequestMinute : null;
   }
 }
 

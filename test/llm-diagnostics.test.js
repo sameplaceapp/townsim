@@ -54,18 +54,19 @@ test('a real response can be reused once after the fallback changes activity, wi
   try {
     process.env.LLM_BASE_URL='https://example.invalid';
     const a=character('alice','Alice'), b=character('bob','Bob');
-    const world={tick:10,time:{hour:12},phase:'morning',buildings:{},getCharactersNear:()=>[a,b]};
+    const world={tick:10,time:{hour:12},phase:'morning',buildings:{},characters:[a,b],getCharactersNear:()=>[a,b]};
     const stats={llmCalls:0,llmTokensIn:0,llmTokensOut:0};
     const batch=new LLMBatcher(config,world,stats);
+    batch.promptBuilder.dramaEngine={activeStorylines:[{id:'s1',type:'rivalry',phase:'climax',roles:{},participants:['alice','bob'],events:[{type:'argue',actor:'alice',target:'bob'}]}],simulationMinute:()=>1000,canInteract:(a,b)=>a!==b,getDramaContext:()=>null};
     batch.budget.available=()=>true;batch.client.budget={reserve:()=>true};
     let release,requests=0;
-    global.fetch=async()=>{requests++;await new Promise(resolve=>{release=resolve});return {ok:true,status:200,json:async()=>({choices:[{message:{content:'[A1]ACT:chat(bob)|SAY:Hello!'}}],usage:{prompt_tokens:20,completion_tokens:4}})}};
+    global.fetch=async()=>{requests++;await new Promise(resolve=>{release=resolve});return {ok:true,status:200,json:async()=>({choices:[{message:{content:'[A1]ACT:apologize(bob)|SAY:Sorry!'}}],usage:{prompt_tokens:20,completion_tokens:4}})}};
     const first=batch.decide([{character:a,reason:'encounter'}]);
     assert.ok(first[0].action);a.activity='greet';world.tick++;
     release();await new Promise(resolve=>setImmediate(resolve));
     const second=batch.decide([{character:a,reason:'encounter'}]);
-    assert.equal(second[0].action.type,'chat');assert.equal(second[0].action.target,'bob');
-    assert.equal(second[0].say,'Hello!');assert.equal(requests,1);
+    assert.equal(second[0].action.type,'apologize');assert.equal(second[0].action.target,'bob');
+    assert.equal(second[0].say,'Sorry!');assert.equal(requests,1);
     assert.equal(stats.llmCalls,1);assert.equal(batch.status().diagnostics.decisions.reused,1);
     assert.equal(batch.cache.get(a,world),null);
     assert.equal(batch.status().diagnostics.decisions.lastResponse.outcome,'parsed');
@@ -117,35 +118,25 @@ test('parser accepts the documented action formats and does not turn invalid rep
   assert.equal(results[1].action.target,'park');
 });
 
-test('the normal simulation loop can use a background provider decision without blocking', async () => {
+test('routine activity in the normal simulation loop makes no AI requests', async () => {
   const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
   const {SimulationEngine}=require('../server/simulation/engine');
   const {StateManager}=require('../server/persistence/stateManager');
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'willow-ai-loop-'));
-  const oldUrl=process.env.LLM_BASE_URL,oldFetch=global.fetch,oldRandom=Math.random;
-  let state=7;
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'willow-ai-routine-'));
+  const oldUrl=process.env.LLM_BASE_URL,oldFetch=global.fetch;
   try {
     process.env.LLM_BASE_URL='https://example.invalid';
-    Math.random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};
-    let requests=0, assigned=0;
-    global.fetch=async()=>{requests++;return {ok:true,status:200,json:async()=>({choices:[{message:{content:'[A1]ACT:sing'}}],usage:{prompt_tokens:10,completion_tokens:2}})}};
+    let requests=0;global.fetch=async()=>{requests++;throw new Error('unexpected provider call')};
     const engine=new SimulationEngine(config,null,()=>0,new StateManager(path.join(dir,'world.json')));
-    engine.stateManager.saveRaw=()=>{};
-    engine.llmBatcher.budget.available=()=>true;
-    engine.llmBatcher.client.budget={reserve:()=>true};
-    const assign=engine.actionManager.assignAction.bind(engine.actionManager);
-    engine.actionManager.assignAction=(person,action)=>{if(action.type==='sing')assigned++;return assign(person,action)};
-    for(let tick=0;tick<400 && assigned===0;tick++){
+    engine.stateManager.saveRaw=()=>{};engine.llmBatcher.budget.available=()=>true;
+    for(let tick=0;tick<400;tick++){
       engine.world.advanceClock(10);engine.tick();engine.moveCharacters();
       await new Promise(resolve=>setImmediate(resolve));
     }
-    assert.ok(requests>0,'no natural encounter requested a decision');
-    assert.ok(engine.stats.llmCalls>0,'provider responses were not counted');
-    assert.ok(engine.llmBatcher.status().diagnostics.decisions.reused>0,'no returned decision was reused');
-    assert.ok(assigned>0,'the simulation did not assign the returned action');
-    assert.ok(engine.getStats().aiBudget.diagnostics.decisions.applied>0,'the assigned action was not visible in server statistics');
+    assert.equal(requests,0);assert.equal(engine.stats.llmCalls,0);
+    assert.ok(engine.world.tick>=400,'ordinary simulation stopped');
   } finally {
-    global.fetch=oldFetch;Math.random=oldRandom;
+    global.fetch=oldFetch;
     if(oldUrl===undefined)delete process.env.LLM_BASE_URL;else process.env.LLM_BASE_URL=oldUrl;
     fs.rmSync(dir,{recursive:true,force:true});
   }
