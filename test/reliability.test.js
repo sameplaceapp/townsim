@@ -61,6 +61,20 @@ test('AI budget counts attempts and persists across instances', () => {
   } finally { if (previous === undefined) delete process.env.LLM_DAILY_LIMIT; else process.env.LLM_DAILY_LIMIT = previous; fs.rmSync(dir, { recursive:true, force:true }); }
 });
 
+test('separate world data directories enforce their own independent daily budgets', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'townsim-budget-worlds-'));
+  const previous = process.env.LLM_DAILY_LIMIT;
+  try {
+    process.env.LLM_DAILY_LIMIT = '2';
+    const files = ['production', 'test'].map(name => path.join(dir, name, 'budget.json'));
+    for (const file of files) {
+      const budget = new RequestBudget(file);
+      assert.equal(budget.reserve(), true);assert.equal(budget.reserve(), true);assert.equal(budget.reserve(), false);
+      assert.equal(new RequestBudget(file).status().used, 2);
+    }
+  } finally { if (previous === undefined) delete process.env.LLM_DAILY_LIMIT; else process.env.LLM_DAILY_LIMIT = previous; fs.rmSync(dir, { recursive:true, force:true }); }
+});
+
 test('AI attempts are bounded including retries, and disabled budget makes no request', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'townsim-client-'));
   const oldLimit = process.env.LLM_DAILY_LIMIT;
@@ -89,11 +103,13 @@ test('slow AI does not block rule-based decisions', () => {
   try {
     process.env.LLM_DAILY_LIMIT = '2';
     process.env.LLM_BASE_URL = 'http://unused.invalid';
-    const world = { tick: 1, time: { hour: 12 }, phase: 'morning', getCharactersNear: () => [] };
+    const world = { tick: 1, time: { hour: 12 }, phase: 'morning', getCharactersNear: () => world.characters };
     const batch = new LLMBatcher(config, world, {});
     batch.budget.available = () => true;
     batch.processSingleBatch = () => new Promise(() => {});
     const char = { id: 'one', pos: {x:0,y:0}, needs: {hunger:1, energy:1, social:1, fun:1}, activity:'idle', home:'home' };
+    const other = {id:'two',pos:{x:0,y:0},activity:'idle'};world.characters=[char,other];
+    batch.promptBuilder.dramaEngine={activeStorylines:[{id:'s1',type:'rivalry',phase:'climax',participants:['one','two'],events:[{type:'argue',actor:'one',target:'two'}]}],simulationMinute:()=>1000,canInteract:(a,b)=>a!==b};
     const result = batch.decide([{ character:char, reason:'encounter' }]);
     assert.equal(result.length, 1);
     assert.ok(result[0].action);
@@ -107,22 +123,24 @@ test('background AI answer survives the fallback activity but remains bound to t
   const oldUrl = process.env.LLM_BASE_URL;
   try {
     process.env.LLM_DAILY_LIMIT = '2'; process.env.LLM_BASE_URL = 'http://example.invalid';
-    const world = { tick: 10, time: {hour:12}, phase:'morning', getCharactersNear: () => [] };
+    const world = { tick: 10, time: {hour:12}, phase:'morning', getCharactersNear: () => world.characters };
     const batch = new LLMBatcher(config, world, {llmCalls:0,llmTokensIn:0,llmTokensOut:0});
     const char = { id:'one', name:'One', job:'baker', personalityAbbr:'kind', recentMemory:[], schedule:{}, relationships:{}, pos:{x:0,y:0}, needs:{hunger:1,energy:1,social:1,fun:1}, activity:'idle', home:'home', getNeedsCompressed: () => 'h1e1s1f1' };
+    const other = {id:'two',name:'Two',pos:{x:0,y:0},activity:'idle'};world.characters=[char,other];
+    batch.promptBuilder.dramaEngine={activeStorylines:[{id:'s1',type:'rivalry',phase:'climax',roles:{},participants:['one','two'],events:[{type:'argue',actor:'one',target:'two'}]}],simulationMinute:()=>1000,canInteract:(a,b)=>a!==b,getDramaContext:()=>null};
     let resolve;
     batch.budget.available = () => true;
     batch.client.complete = () => new Promise(r => { resolve = r; });
     batch.decide([{character:char,reason:'encounter'}]);
     char.activity = 'wander';
     world.tick++;
-    resolve({content:'[A1]ACT:sing|SAY:Hello!',tokensIn:1,tokensOut:1});
+    resolve({content:'[A1]ACT:apologize,two|SAY:Sorry!',tokensIn:1,tokensOut:1});
     await new Promise(r => setImmediate(r));
-    assert.equal(batch.cache.get(char, world).action.type, 'sing');
+    assert.equal(batch.cache.get(char, world).action.type, 'apologize');
     char.location = 'elsewhere';
     assert.equal(batch.cache.get(char, world), null);
     char.location = null;
-    assert.equal(batch.cache.take(char, world).action.type, 'sing');
+    assert.equal(batch.cache.take(char, world).action.type, 'apologize');
     assert.equal(batch.cache.get(char, world), null);
   } finally { if (oldLimit === undefined) delete process.env.LLM_DAILY_LIMIT; else process.env.LLM_DAILY_LIMIT = oldLimit; if (oldUrl === undefined) delete process.env.LLM_BASE_URL; else process.env.LLM_BASE_URL = oldUrl; }
 });

@@ -1,11 +1,10 @@
-const SYSTEM_PROMPT = `Town life sim. For each [Q], give [A] with same number.
-Format: [A<n>]ACT:<action>,<target>|SAY:<speech max 15w>|THINK:<thought max 10w>|EMO:<emotion>
-ACT required. SAY,THINK,EMO optional. target optional for solo actions.
-Actions: goto(<building>),chat(<person>),greet(<person>),flirt(<person>),argue(<person>),gift(<person>),confess(<person>),comfort(<person>),confront(<person>),apologize(<person>),forgive(<person>),gossip(<person>),work,eat,sleep,drink,pray,relax,shop,play,idle,think,wander,cry,laugh,dance,sing,celebrate,stormOff,craft,fish,garden,explore,stargaze,perform
+const SYSTEM_PROMPT = `Town life sim. This is a significant existing storyline involving the characters named in the query. Suggest a fitting response to that situation only. Do not choose everyday movement, greetings, meals, work or routine conversation.
+For each [Q], return only [A<n>]ACT:<action>,<target>|SAY:<speech max 15w>|THINK:<thought max 10w>|EMO:<emotion>. No explanations.
+ACT and the target are required. Choose the target from the named participants in the existing storyline.
+Actions: flirt,confess,argue,confront,comfort,apologize,forgive
 EMO values: happy,sad,angry,anxious,hopeful,jealous,guilty,proud,lonely,infatuated,grateful,bitter,excited,content,fearful
-Query: name,job,traits|needs(h=hunger,e=energy,s=social,f=fun)|location|near:person(rel)|phase|mem:events|sched:next|drama:context
-Needs 0-10(10=critical). Rels show aff(affection),tru(trust),att(attraction). Phase:dw,mr,af,ev,nt.
-Prefer ordinary routines and friendly conversation. Significant romantic or conflict actions should be rare and grounded in the relationship and situation. Quiet periods are natural.
+Relationships use affection, trust and attraction on a scale from 0 to 10.
+Keep each response grounded in the existing relationship and storyline. Do not invent events.
 Stay in character. Consider personality, needs, relationships, time of day, drama context.`;
 
 const PHASE_ABBR = {
@@ -39,7 +38,17 @@ class PromptBuilder {
 
   buildBatch(decisions, world) {
     const queries = decisions.map((d, i) => {
-      return this.buildQuery(i + 1, d.character, world, d.reason);
+      const story = this.dramaEngine?.activeStorylines.find(s => s.id === d.storyId);
+      if (!story) return this.buildQuery(i + 1, d.character, world, d.reason);
+      const people = story.participants.map(id => world.characters.find(c => c.id === id)).filter(Boolean);
+      const relationships = people.filter(person => person.id !== d.character.id).map(person => {
+        const rel = d.character.relationships[person.id];
+        return rel ? `${person.name}(affection ${rel.affection},trust ${rel.trust},attraction ${rel.attraction})` : person.name;
+      });
+      const event = [...story.events].reverse().find(e => e.actor && e.target);
+      const name = id => people.find(person => person.id === id)?.name || id;
+      const recent = event ? `${name(event.actor)} ${event.type} ${name(event.target)}` : 'none';
+      return `[Q${i + 1}]${d.character.name}|traits:${(d.character.personality || []).join(',')}|story:${story.type}(${story.phase})|participants:${people.map(person=>person.name).join(',')}|relationships:${relationships.join(',')}|recent:${recent}`;
     });
     return {
       system: SYSTEM_PROMPT,

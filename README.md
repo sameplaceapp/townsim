@@ -326,6 +326,12 @@ To check connectivity, open `http://<pi-address>:3000/api/stats` from a device t
 
 The default provider timeout is 90 seconds. A decision may be reused only within 12 simulation ticks (two in-game hours) and while its location, nearby residents, needs, mood and time phase still match; social targets must remain reachable. These limits also apply at accelerated speeds, so particularly slow responses may still be discarded.
 
+Routine activities, movement, greetings and ordinary conversations use local rules and do not request AI. AI is optional for a consequential exchange in an active storyline only when an eligible pair is together and the storyline contains an actual significant interaction. Each storyline phase is requested at most once, with at least 12 in-game hours between requests across the town. These markers are saved with the world; an abrupt stop before the next save can lose a recent marker. Some worlds may therefore make no AI requests for extended periods. The model receives the relevant storyline and relationship context, and routine actions in its response are discarded.
+
+One storyline request can still produce up to three provider attempts in quick succession if errors occur; each attempt counts against that world's daily limit.
+
+Each independently deployed world enforces its own daily attempt limit; separate worlds using one OpenRouter key do not share an account-wide limit. Do not run multiple Willowbrook processes against the same world-data volume: their in-memory budget counters are not coordinated and may undercount attempts. Use a provider-side limit when an account-wide cap is needed.
+
 ### Update and rollback
 
 The Pi updates only when you run these commands. Before an update, record the currently running image's digest and back up the volume. To find the digest of the running container's image:
