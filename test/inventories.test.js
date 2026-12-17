@@ -47,7 +47,7 @@ test('world save and backup restore inventories, transaction IDs and legacy worl
   engine=new SimulationEngine(config,null,()=>0,new StateManager(file));
   assert.equal(engine.inventories.total('wood'),12);assert.equal(engine.inventories.add(DEFAULT_OWNER,'wood',12,'wood-1'),false);
   assert.deepEqual(engine.world.characters.map(c=>c.id),ids);
-  const legacy=new StateManager(file).load();delete legacy.inventories;new StateManager(file).saveRaw(legacy);
+  const legacy=new StateManager(file).load();delete legacy.inventories;delete legacy.foodEconomy;new StateManager(file).saveRaw(legacy);
   engine=new SimulationEngine(config,null,()=>0,new StateManager(file));
   assert.deepEqual(engine.world.characters.map(c=>c.id),ids);assert.equal(engine.inventories.total('wood'),0);
   assert.ok(engine.inventories.get(DEFAULT_OWNER));

@@ -37,7 +37,7 @@ test('only eligible adults actively working at the correct location produce, and
    work(e,'henry');f.advance(6);assert.equal(e.inventories.total('wood'),0);
    c.lifecycle='adult';work(e,'frank');c.inside=false;f.advance(6);assert.equal(e.inventories.total('food'),0);
    work(e,'frank');c.location='docks';f.advance(6);assert.equal(e.inventories.total('food'),0);
-   work(e,'frank');c.needs.hunger=9;f.advance(6);assert.equal(e.inventories.total('food'),0);
+   e.production.foodAvailable=()=>true;work(e,'frank');c.needs.hunger=9;f.advance(6);assert.equal(e.inventories.total('food'),0);
    assert.equal(e.inventories.add('village:willowbrook','stone',1000),true);
    work(e,'frank');f.advance(6);assert.equal(e.inventories.total('food'),0);
    assert.deepEqual(e.production.summary().byJob,{});
@@ -87,7 +87,7 @@ test('ordinary headless worlds produce food through existing schedules without A
   process.env.LLM_BASE_URL='';Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
   e=new SimulationEngine(config,null,()=>now,new StateManager(path.join(dir,'world.json')));e.stateManager.saveRaw=()=>{};
   e.start();now+=10*1440*config.simulation.minuteInterval;e.sync();e.stop();
-  t.diagnostic(`${e.inventories.total('food')} food produced in 10 simulation days`);
+  t.diagnostic(`${e.inventories.total('food')} food units remain after 10 simulation days`);
   assert.ok(e.inventories.total('food')>0,`no production after 10 days: ${JSON.stringify(e.production.summary())}`);
   assert.equal(e.inventories.total('wood'),0);assert.equal(e.inventories.total('stone'),0);assert.equal(e.stats.llmCalls,0);
  }finally{e?.stop();Math.random=oldRandom;if(oldUrl===undefined)delete process.env.LLM_BASE_URL;else process.env.LLM_BASE_URL=oldUrl;fs.rmSync(dir,{recursive:true,force:true});}

@@ -43,7 +43,7 @@ class Production {
       const rule=this.jobs[c.job];
       if(!rule||!isAdult(c)||c.activity!=='work'||!Number.isSafeInteger(c.activityData?.ticksRemaining)||c.activityData.ticksRemaining<=0||c.path?.length||
          !c.inside||c.location!==rule.workplace||c.workplace!==rule.workplace||this.world.buildings[rule.workplace]?.type!=='workplace'||
-         c.needs.hunger>=this.world.config.needs.criticalThresholds.hunger||c.needs.energy>=this.world.config.needs.criticalThresholds.energy)continue;
+         (c.needs.hunger>=this.world.config.needs.criticalThresholds.hunger && (!this.foodAvailable || this.foodAvailable()))||c.needs.energy>=this.world.config.needs.criticalThresholds.energy)continue;
       const used=this.daily.byJob[c.job]||0;if(used>=rule.dailyLimit)continue;
       let entry=this.progress[c.id];if(!entry||entry.job!==c.job)entry=this.progress[c.id]={job:c.job,elapsed:0};
       // Do not bank unbounded work if production rates change or storage is full.

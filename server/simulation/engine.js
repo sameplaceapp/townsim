@@ -14,6 +14,7 @@ const { randomUUID } = require('node:crypto');
 const { TownStatistics } = require('../statistics/townStatistics');
 const { Inventories } = require('../resources/inventories');
 const { Production } = require('../resources/production');
+const { FoodEconomy } = require('../resources/foodEconomy');
 const { Calendar } = require('./calendar');
 const { migrateBirthDates, recordBirthdayMilestones } = require('./aging');
 const { Partnerships } = require('./partnerships');
@@ -65,6 +66,8 @@ class SimulationEngine {
     this.inventories = new Inventories(this.world, savedState?.inventories);
     this.production = new Production(this.world, this.inventories, config.production, savedState?.production);
     this.history = new WorldHistory(this.world, savedState?.history);
+    this.foodEconomy = new FoodEconomy(this.world, this.inventories, this.history, config.foodEconomy, savedState?.foodEconomy);
+    this.production.foodAvailable = () => this.foodEconomy.canServe();
     for(const person of this.world.deceased){
       const event=this.history.get(person.deathEventId);
       if(!event||event.type!=='death'||event.metadata.characterId!==person.id||event.metadata.ageAtDeath!==person.ageAtDeath||event.time.day!==person.diedAt.day||event.time.hour!==person.diedAt.hour||event.time.minute!==person.diedAt.minute)throw new Error('Deceased resident has inconsistent death history');
@@ -89,6 +92,7 @@ class SimulationEngine {
     this.calendar.on('day', date => this.households.dayStarted(date.absoluteDay));
     this.calendar.on('day', date => this.mortality.dayStarted(date));
     this.calendar.on('day', date => this.reproduction.dayStarted(date.absoluteDay));
+    this.calendar.on('day', date => this.foodEconomy.dayStarted(date.absoluteDay));
 
     // Initialize subsystems
     this.pathFinder = new PathFinder(this.world);
@@ -268,6 +272,7 @@ class SimulationEngine {
     // 2. Decay needs
     const adults = this.world.characters.filter(isAdult);
     const mobile = this.world.characters.filter(c => !isInfant(c));
+    this.foodEconomy.prepare(mobile);
     this.needsManager.decayAll(mobile);
     this.production.tick(adults);
 
@@ -296,7 +301,7 @@ class SimulationEngine {
 
     // 4. Check critical needs (auto-eat, auto-sleep)
     for (const char of adults) {
-      const override = this.needsManager.checkCritical(char, this.world);
+      const override = this.needsManager.checkCritical(char, this.world, this.foodEconomy.canServe());
       if (override) {
         this.actionManager.assignAction(char, override);
         this.world.addLog({
@@ -560,6 +565,7 @@ class SimulationEngine {
     worldData.townStatistics = this.townStatistics.toJSON();
     worldData.inventories = this.inventories.toJSON();
     worldData.production = this.production.toJSON();
+    worldData.foodEconomy = this.foodEconomy.toJSON();
     worldData.historyIntegration = this.historyIntegration.toJSON();
     worldData.partnerships = this.partnerships.toJSON();
     worldData.marriages = this.marriages.toJSON();

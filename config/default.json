@@ -36,6 +36,7 @@
     "maxBirthsPerYear": 3,
     "dailyChance": 0.015
   },
+  "foodEconomy": { "portionsPerUnit": 48, "transferBatch": 4 },
   "production": {
     "jobs": {
       "farmer": { "resource": "food", "workplace": "farm", "minutesPerUnit": 60, "dailyLimit": 4 },
