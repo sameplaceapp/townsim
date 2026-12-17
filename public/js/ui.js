@@ -394,6 +394,11 @@ class UI {
       ? `<div>Previous spouses: ${char.previousSpouses.map(p => personLink(p.id)).join(' ')}</div>` : '';
     const residence = char.householdResidenceId && this.buildings[char.householdResidenceId];
     const residenceName = residence?.name || char.householdResidenceId || 'Unassigned';
+    const owner=char.residenceOwner;
+    const ownerHtml=owner?.type==='individual'
+      ? `<button type="button" class="partner-link marital-person" data-person-id="${this.escapeHtml(owner.id)}">${this.escapeHtml(owner.name)}${owner.deceased?' (deceased)':''} ↗</button>`
+      : this.escapeHtml(owner?.name || 'Unassigned');
+    const ownedHtml=char.ownedProperties?.length ? char.ownedProperties.map(b=>this.escapeHtml(b.name)).join(', ') : 'None';
     const housemates = char.householdId ? characters.filter(c => c.householdId === char.householdId && c.id !== char.id) : [];
     const housematesHtml = housemates.length ? housemates.map(person => personLink(person.id)).join(' ') : 'Lives alone';
     const parentsHtml = char.parentIds?.length ? `<div>Parents: ${char.parentIds.map(personLink).join(' ')}</div>` : '';
@@ -420,7 +425,8 @@ class UI {
       </div>
       <div class="char-section"><div class="char-section-title">Partnership</div>${partnerHtml}</div>
       <div class="char-section"><div class="char-section-title">Marital status</div><div>${maritalStatus}</div>${spouseHtml}${previousHtml}</div>
-      <div class="char-section"><div class="char-section-title">Household</div><div>Residence: ${this.escapeHtml(residenceName)}</div><div>Housemates: ${housematesHtml}</div>${parentsHtml}${careHtml}</div>
+      <div class="char-section"><div class="char-section-title">Household</div><div>Residence: ${this.escapeHtml(residenceName)}</div><div>Residence owner: ${ownerHtml}</div><div>Housemates: ${housematesHtml}</div>${parentsHtml}${careHtml}</div>
+      <div class="char-section"><div class="char-section-title">Property owned</div><div>${ownedHtml}</div></div>
       ${char.childrenIds?.length ? `<div class="char-section"><div class="char-section-title">Children</div>${char.childrenIds.map(personLink).join(' ')}</div>` : ''}
       ${char.deceased && char.milestones?.length ? `<div class="char-section"><div class="char-section-title">Remembered events</div>${char.milestones.map(e=>`<div>Day ${e.time.day}: ${this.escapeHtml(e.description)}</div>`).join('')}</div>` : ''}
       ${char.deceased ? '' : `

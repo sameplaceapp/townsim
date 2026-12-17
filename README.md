@@ -385,6 +385,14 @@ Simulation code can create additional finite-capacity inventories using stable o
 
 For a safe demonstration, run `node scripts/inventory-demo.js` in a separate checkout or Codespace. It creates a temporary world, adds and transfers food, tests a rejected over-capacity transfer and duplicate, reloads the snapshot, prints the results, and removes the temporary world. It does not read or write your running town.
 
+### Property ownership
+
+Buildings store their current ownership and transfer history in the existing world snapshot. The original map already names an individual owner for each founding residence; these IDs are preserved, including references to deceased or otherwise unavailable residents. Their original acquisition dates are unknown. The chapel, square, school, guard post and docks initialize as community property. Other buildings without existing owners remain unowned; employment and occupancy do not imply ownership. This milestone supports individual, community and unowned property; household ownership is deferred until ownership behavior for merged or dissolved households is defined.
+
+Character profiles show the residence owner and the properties owned by that character. Owner names can be selected to open an existing character profile. `GET /api/building/<id>/ownership` returns the current owner and transfer history. The server-side `engine.propertyOwnership.transfer(buildingId, owner, transactionId)` operation accepts a living individual (`{type:'individual',id:'alice'}`), the community (`{type:'community',id:'village:willowbrook'}`), or `null` for unowned property. It records a permanent history event and immediately saves the world. A failed save rolls back the in-memory change and event. Transaction IDs are optional; supplying a stable unique ID prevents duplicate transfers. No observer-facing transfer controls, buying, inheritance or automatic reassignment on death are provided.
+
+Run `node scripts/property-demo.js` in a separate checkout or Codespace to create a temporary world, transfer Alice's house to Bob, verify Alice remains an occupant, and reload the saved ownership and history. The temporary world is removed automatically.
+
 ### World history foundation
 
 `GET /api/history` returns recorded historical events in chronological order. Optional query parameters are `type`, `entity` (a stable character or other entity ID), `kind` (such as `character`, used with `entity`), `limit` (1–100, default 50), and `offset` (default 0). `nextOffset` supplies the next page. Events with the same in-game minute retain their recording order. History is not sent with browser state or activity updates.
