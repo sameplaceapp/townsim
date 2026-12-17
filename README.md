@@ -365,6 +365,14 @@ Run `node --test test/autonomous-progression.test.js` from the repository to sim
 
 Existing saves retain their residents, ages, relationships and history; the updated rules apply to future interactions. The simulation does not guarantee a birth in an older town: existing age limits, compatible partners, housing and family preferences still apply. In particular, a town whose eligible residents have passed childbearing age may need a separate population-recovery feature.
 
+### Resource inventories
+
+Each world has a shared `village:willowbrook` inventory with capacity for 1,000 total units of food, wood and stone. New and older worlds begin with zero units; no production or consumption is simulated yet. The Town Statistics panel shows the current totals when opened or refreshed. Resource data is part of the existing world snapshot and its `.bak` copy; this branch does not provide a browser backup/export feature, so back up the world volume as usual.
+
+Simulation code can create additional finite-capacity inventories using stable owner IDs such as `building:bakery` or `settlement:other`, then use `add`, `remove`, `transfer`, `available` and `hasCapacity` on `engine.inventories`. Quantities are positive safe whole numbers and failed transfers leave both inventories untouched. Mutations may supply a unique transaction ID to reject duplicate successful transactions, including after a saved-world restart. Transaction IDs are retained in the world snapshot and grow with use. Operations are synchronous within one server process; multiple server processes must not modify the same world volume.
+
+For a safe demonstration, run `node scripts/inventory-demo.js` in a separate checkout or Codespace. It creates a temporary world, adds and transfers food, tests a rejected over-capacity transfer and duplicate, reloads the snapshot, prints the results, and removes the temporary world. It does not read or write your running town.
+
 ### World history foundation
 
 `GET /api/history` returns recorded historical events in chronological order. Optional query parameters are `type`, `entity` (a stable character or other entity ID), `kind` (such as `character`, used with `entity`), `limit` (1–100, default 50), and `offset` (default 0). `nextOffset` supplies the next page. Events with the same in-game minute retain their recording order. History is not sent with browser state or activity updates.
