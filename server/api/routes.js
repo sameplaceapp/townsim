@@ -62,7 +62,11 @@ router.get('/building/:id/households', (req, res) => {
 });
 
 router.get('/building/:id/ownership', (req, res) => {
-  const ownership=req.app.get('engine').propertyOwnership.info(req.params.id);
+  const {limit}=req.query;
+  if(limit!==undefined&&(typeof limit!=='string'||!/^\d+$/.test(limit)||Number(limit)<1||Number(limit)>100)){
+    return res.status(400).json({error:'Invalid ownership history limit'});
+  }
+  const ownership=req.app.get('engine').propertyOwnership.info(req.params.id,limit===undefined?undefined:Number(limit));
   if(!ownership)return res.status(404).json({error:'Building not found'});
   res.json(ownership);
 });

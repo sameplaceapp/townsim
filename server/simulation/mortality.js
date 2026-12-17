@@ -61,6 +61,7 @@ class Mortality {
       }
     }
     for(const survivor of world.characters)if(relatives.includes(survivor.id))survivor.addMemory(`remembered.${char.id}.t${world.tick}`);
+    e.propertyOwnership.settleEstate(archived, e.family);
     return true;
   }
 }

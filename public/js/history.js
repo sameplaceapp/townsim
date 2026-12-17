@@ -96,6 +96,10 @@ class HistoryPanel {
     }
   }
   label(value) { return String(value).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()); }
+  eventLabel(event) {
+    return event.type === 'property_transferred' && event.metadata?.milestone === 'inheritance'
+      ? 'Inheritance' : this.label(event.type);
+  }
   formatValue(value, depth = 0) {
     if (value === null) return '—';
     if (typeof value !== 'object') return String(value).replace(/_/g, ' ');
@@ -115,7 +119,7 @@ class HistoryPanel {
     button.className = `history-entry ${event.type === 'conflict' ? 'history-conflict' : 'history-social'}`;
     const marker = document.createElement('span'); marker.className = 'history-marker'; marker.textContent = event.type === 'conflict' ? '✦' : '◆';
     const content = document.createElement('span'); content.className = 'history-entry-content';
-    const time = document.createElement('span'); time.className = 'history-entry-time'; time.textContent = `${this.time(event.time)} · ${this.label(event.type)}`;
+    const time = document.createElement('span'); time.className = 'history-entry-time'; time.textContent = `${this.time(event.time)} · ${this.eventLabel(event)}`;
     const description = document.createElement('strong'); description.textContent = event.description;
     const names = document.createElement('span'); names.className = 'history-entry-names'; names.textContent = event.entities.map(e => e.kind==='character'&&e.id===event.metadata?.characterId&&event.metadata?.name ? event.metadata.name : this.entityName(e)).join(', ');
     content.append(time, description, names); button.append(marker, content);
@@ -124,7 +128,7 @@ class HistoryPanel {
   }
   showDetail(event) {
     this.detail.replaceChildren();
-    const heading = document.createElement('h3'); heading.textContent = this.label(event.type);
+    const heading = document.createElement('h3'); heading.textContent = this.eventLabel(event);
     const time = document.createElement('p'); time.className = 'history-entry-time'; time.textContent = this.time(event.time);
     const description = document.createElement('p'); description.textContent = event.description;
     this.detail.append(heading, time, description);
@@ -147,11 +151,58 @@ class HistoryPanel {
       this.detail.append(entities);
     }
     const metadata = event.metadata || {};
-    for (const [key, value] of Object.entries(metadata)) {
-      const line = document.createElement('p'); line.className = 'history-context';
-      line.textContent = `${this.label(key)}: ${this.formatValue(value)}`;
-      this.detail.append(line);
+    if (event.type === 'property_transferred' && metadata.buildingId) {
+      if (metadata.milestone === 'inheritance') {
+        const relation = document.createElement('p');
+        relation.textContent = metadata.relationship === 'community'
+          ? 'No eligible family heir' : `Relationship to previous owner: ${this.label(metadata.relationship)}`;
+        this.detail.append(relation);
+      }
+      this.showOwnership(metadata.buildingId);
+    } else {
+      for (const [key, value] of Object.entries(metadata)) {
+        const line = document.createElement('p'); line.className = 'history-context';
+        line.textContent = `${this.label(key)}: ${this.formatValue(value)}`;
+        this.detail.append(line);
+      }
     }
     this.detail.hidden = false;
+  }
+  async showOwnership(buildingId) {
+    const row = document.createElement('div');
+    row.className = 'history-entities';
+    row.textContent = 'Checking current ownership…';
+    this.detail.append(row);
+    try {
+      const response = await fetch(`/api/building/${encodeURIComponent(buildingId)}/ownership?limit=5`);
+      if (!response.ok) throw new Error();
+      const { displayOwner: owner, history } = await response.json();
+      if (!row.isConnected) return;
+      row.textContent = 'Current owner';
+      const link = document.createElement(owner.known ? 'button' : 'span');
+      link.textContent = owner.name;
+      if (owner.known) {
+        link.type = 'button';
+        link.addEventListener('click', () => { this.close(); this.onCharacter(owner.id); });
+      }
+      row.append(link);
+      const recent = document.createElement('details');
+      const title = document.createElement('summary');
+      title.textContent = 'Recent ownership changes';
+      recent.append(title);
+      const name = party => {
+        if (!party) return 'Unowned';
+        return party.type === 'community' ? 'Community' : this.entityName({kind:'character', id:party.id});
+      };
+      for (const change of history.reverse()) {
+        const entry = document.createElement('p');
+        const changeText = change.inheritance?.description || `${name(change.from)} → ${name(change.to)}`;
+        entry.textContent = `${this.time(change.at)} · ${changeText}`;
+        recent.append(entry);
+      }
+      row.after(recent);
+    } catch {
+      row.textContent = 'Current ownership unavailable. Reopen this event to retry.';
+    }
   }
 }

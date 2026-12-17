@@ -66,13 +66,16 @@ test('invalid owners, conflicts and snapshot failures do not change ownership or
  }finally{fs.rmSync(f.dir,{recursive:true,force:true})}
 });
 
-test('a deceased owner remains identifiable without inheritance or automatic transfer',()=>{
+test('when there is no heir, the community inherits and the deceased owner remains identifiable',()=>{
  const f=fixture();try{
   let e=f.load();const alice=e.world.characters.find(c=>c.id==='alice');e.mortality.die(alice,80);
-  assert.deepEqual(e.propertyOwnership.info('alice_house').owner,{type:'individual',id:'alice'});
-  assert.equal(e.propertyOwnership.info('alice_house').displayOwner.deceased,true);
-  e.save();e=f.load();assert.equal(e.propertyOwnership.info('alice_house').displayOwner.name,'Alice');
-  assert.equal(e.propertyOwnership.info('alice_house').displayOwner.deceased,true);
+  assert.deepEqual(e.propertyOwnership.info('alice_house').owner,{type:'community',id:COMMUNITY});
+  e.save();e=f.load();
+  const [change]=e.propertyOwnership.info('alice_house').history;
+  assert.equal(e.propertyOwnership.describe(change.from).name,'Alice');
+  assert.equal(e.propertyOwnership.describe(change.from).deceased,true);
+  assert.equal(change.inheritance.relationship,'community');
+  assert.equal(change.inheritance.deathEventId,e.world.deceased[0].deathEventId);
   assert.throws(()=>e.propertyOwnership.transfer('bob_house',{type:'individual',id:'alice'}),/living resident/);
  }finally{fs.rmSync(f.dir,{recursive:true,force:true})}
 });
@@ -87,6 +90,16 @@ test('building ownership is available through a read-only API',async()=>{
   assert.equal((await fetch(`${url}/alice_house/ownership`,{method:'POST'})).status,404);
   e.mortality.die(e.world.characters.find(c=>c.id==='alice'),80);
   const remembered=await(await fetch(`http://127.0.0.1:${server.address().port}/api/character/alice`)).json();
-  assert.ok(remembered.ownedProperties.some(b=>b.id==='alice_house'));assert.equal(remembered.residenceOwner.deceased,true);
+  assert.deepEqual(remembered.ownedProperties,[]);assert.equal(remembered.residenceOwner.type,'community');
+  const updated=await(await fetch(`${url}/alice_house/ownership`)).json();
+  assert.equal(updated.displayOwner.name,'Community');
+  assert.equal(updated.history[0].inheritance.description,"Community inherited Alice's House from Alice");
+  assert.ok(remembered.milestones.some(e=>e.id===updated.history[0].eventId));
+  e.propertyOwnership.transfer('alice_house',{type:'individual',id:'bob'},'latest');
+  const recent=await(await fetch(`${url}/alice_house/ownership?limit=1`)).json();
+  assert.equal(recent.history.length,1);
+  assert.equal(recent.history[0].to.id,'bob');
+  assert.equal((await fetch(`${url}/alice_house/ownership?limit=0`)).status,400);
+  assert.equal(e.propertyOwnership.info('alice_house').history.length,2);
  }finally{if(server)await new Promise(resolve=>server.close(resolve));fs.rmSync(f.dir,{recursive:true,force:true})}
 });

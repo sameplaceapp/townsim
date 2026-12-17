@@ -387,11 +387,40 @@ For a safe demonstration, run `node scripts/inventory-demo.js` in a separate che
 
 ### Property ownership
 
-Buildings store their current ownership and transfer history in the existing world snapshot. The original map already names an individual owner for each founding residence; these IDs are preserved, including references to deceased or otherwise unavailable residents. Their original acquisition dates are unknown. The chapel, square, school, guard post and docks initialize as community property. Other buildings without existing owners remain unowned; employment and occupancy do not imply ownership. This milestone supports individual, community and unowned property; household ownership is deferred until ownership behavior for merged or dissolved households is defined.
+Buildings store their current ownership and transfer history in the existing world snapshot. The original map names an individual owner for each founding residence. Their original acquisition dates are unknown. The chapel, square, school, guard post and docks initialize as community property. Other buildings without existing owners remain unowned. Employment and occupancy do not imply ownership.
 
-Character profiles show the residence owner and the properties owned by that character. Owner names can be selected to open an existing character profile. `GET /api/building/<id>/ownership` returns the current owner and transfer history. The server-side `engine.propertyOwnership.transfer(buildingId, owner, transactionId)` operation accepts a living individual (`{type:'individual',id:'alice'}`), the community (`{type:'community',id:'village:willowbrook'}`), or `null` for unowned property. It records a permanent history event and immediately saves the world. A failed save rolls back the in-memory change and event. Transaction IDs are optional; supplying a stable unique ID prevents duplicate transfers. No observer-facing transfer controls, buying, inheritance or automatic reassignment on death are provided.
+Character profiles show the residence owner and the properties owned by that character. Owner names open the existing character profile. `GET /api/building/<id>/ownership` returns the current owner and transfer history. Add `?limit=5` for the five most recent changes (allowed range 1–100). The server-side `engine.propertyOwnership.transfer(buildingId, owner, transactionId)` operation accepts a living individual (`{type:'individual',id:'alice'}`), the community (`{type:'community',id:'village:willowbrook'}`), or `null` for unowned property. It records a permanent history event and immediately saves the world. A failed save rolls back the in-memory change and event. Supplying a stable transaction ID prevents duplicate transfers. The observer has read-only access.
 
 Run `node scripts/property-demo.js` in a separate checkout or Codespace to create a temporary world, transfer Alice's house to Bob, verify Alice remains an occupant, and reload the saved ownership and history. The temporary world is removed automatically.
+
+### Property inheritance
+
+When an individual owner dies, one living heir receives all their buildings. The first eligible group wins.
+
+1. The spouse recorded at death, including a separated spouse until divorce.
+2. Biological children.
+3. Biological grandchildren, including through a deceased child.
+4. Biological parents.
+5. Biological siblings, including half-siblings.
+6. The community if nobody qualifies.
+
+The earliest birth year and day win within a group. Exact ties go to the first stable character ID in ascending string order. Former spouses, unmarried partners and step-relatives have no priority through those ties. Minors may inherit. Ownership does not move occupants, change jobs or override the existing caregiver rules. Only the buildings pass to the heir.
+
+The normal autosave or shutdown snapshot includes the death, the archived resident's `estateProcessedAt` date, all titles and one permanent `property_transferred` event per inherited building. Each event has the `inheritance` milestone and a stable ID derived from the death and building. It can appear in **While you were away**. Open **History → Property → Apply filters** and select an inheritance to see the relationship, current owner and up to five recent ownership changes. Select a resident's name to inspect their profile.
+
+**Upgrading an older world** settles buildings still held by known deceased residents once, using living heirs at load time and the spouse recorded at death. Transfers use the current simulation date. Existing events keep their original timestamps. Unresolved owner IDs with no recorded death stay unchanged. Keep a backup of the world before upgrading.
+
+For a disposable three-generation check, run `node scripts/inheritance-demo.js` after `npm ci`. The demo sets two guaranteed birthday deaths in a temporary world with AI disabled. Alice's house passes to Carol, then to Leo, then to Jack. Grace stays in her home as its ownership changes. The demo checks two restarts for duplicate events and removes the temporary world.
+
+To inspect the first transfer in Chromium, run the following in a separate development checkout.
+
+```sh
+fixture="$(mktemp -d)/family.json"
+node scripts/family-demo.js create "$fixture"
+node scripts/family-demo.js serve "$fixture"
+```
+
+Open `http://127.0.0.1:3017` and use the Property filter in History. The Day 5 entry should show Carol inheriting Alice's house. Open Carol's profile to check **Property owned**. Stop with Ctrl+C, run the same `serve` command again in that shell and refresh. There should still be one inheritance. Stop the fixture with Ctrl+C.
 
 ### World history foundation
 
