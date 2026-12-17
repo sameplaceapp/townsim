@@ -38,7 +38,7 @@ class NeedsManager {
       }
 
       // Apply activity-specific recovery
-      const recovery = this.recoveryRates[char.activity];
+      const recovery = char.activity === 'eat' && (char.activityData?.foodStatus !== 'served' || char.path?.length) ? null : this.recoveryRates[char.activity];
       if (recovery) {
         for (const [need, rate] of Object.entries(recovery)) {
           char.needs[need] = Math.max(0, Math.min(10, char.needs[need] + rate));
@@ -47,9 +47,9 @@ class NeedsManager {
     }
   }
 
-  checkCritical(char, world) {
+  checkCritical(char, world, foodAvailable = true) {
     // Returns an override action if a critical need is detected
-    if (char.needs.hunger >= this.thresholds.hunger && char.activity !== 'eat') {
+    if (foodAvailable && char.needs.hunger >= this.thresholds.hunger && char.activity !== 'eat') {
       // Allow override during goto unless already heading to food
       const foodPlaces = ['tavern', 'general_store', char.home];
       if (char.activity === 'goto' && foodPlaces.includes(char.activityData?.destination)) {
