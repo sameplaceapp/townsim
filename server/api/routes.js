@@ -43,7 +43,8 @@ router.get('/character/:id', (req, res) => {
     const deceased=engine.world.deceased?.find(c=>c.id===req.params.id);
     if(!deceased)return res.status(404).json({ error: 'Character not found' });
     const milestones=engine.history.query({entity:deceased.id,kind:'character',order:'desc',limit:20}).events;
-    return res.json({...deceased,age:deceased.ageAtDeath,birthday:deceased.birthDate?.dayOfYear,spouseId:deceased.spouseAtDeath,partnerId:deceased.partnerAtDeath,householdResidenceId:deceased.home,maritalStatus:deceased.maritalStatusAtDeath||'never_married',milestones});
+    return res.json({...deceased,age:deceased.ageAtDeath,birthday:deceased.birthDate?.dayOfYear,spouseId:deceased.spouseAtDeath,partnerId:deceased.partnerAtDeath,householdResidenceId:deceased.home,maritalStatus:deceased.maritalStatusAtDeath||'never_married',
+      residenceOwner:engine.propertyOwnership.displayFor(deceased.home),ownedProperties:engine.propertyOwnership.ownedBy(deceased.id),milestones});
   }
   res.json({...char.toDetail(engine.calendar),partnerId:engine.partnerships.partnerOf(char.id),...engine.marriages.info(char.id),...engine.getHousingSummary(char.id),household:engine.households.info(char.id)});
 });
@@ -58,6 +59,12 @@ router.get('/building/:id/households', (req, res) => {
   const engine=req.app.get('engine'), building=engine.world.buildings[req.params.id];
   if(!building)return res.status(404).json({error:'Building not found'});
   res.json({buildingId:req.params.id,households:[...engine.households.records.values()].filter(h=>h.status==='active'&&h.residenceId===req.params.id)});
+});
+
+router.get('/building/:id/ownership', (req, res) => {
+  const ownership=req.app.get('engine').propertyOwnership.info(req.params.id);
+  if(!ownership)return res.status(404).json({error:'Building not found'});
+  res.json(ownership);
 });
 
 router.get('/reproduction-status', (req, res) => {

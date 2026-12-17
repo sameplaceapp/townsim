@@ -100,6 +100,14 @@ class WorldHistory {
     return record;
   }
 
+  // Only for reverting a failed synchronous world-snapshot transaction.
+  rollbackLast(id) {
+    const event=this.#events.at(-1);
+    if(!event||event.id!==id)throw new Error('Cannot roll back historical event');
+    this.#events.pop();this.#byId.delete(id);
+    if(--this.#counts[event.type]===0)delete this.#counts[event.type];
+  }
+
   query({ type, entity, kind, limit = 50, offset = 0, order = 'asc', before, fromDay, toDay } = {}) {
     if ((type !== undefined && !EVENT_TYPES.includes(type)) ||
         (entity !== undefined && (typeof entity !== 'string' || !IDENTIFIER.test(entity))) ||

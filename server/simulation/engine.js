@@ -15,6 +15,7 @@ const { TownStatistics } = require('../statistics/townStatistics');
 const { Inventories } = require('../resources/inventories');
 const { Production } = require('../resources/production');
 const { FoodEconomy } = require('../resources/foodEconomy');
+const { PropertyOwnership } = require('../property/ownership');
 const { Calendar } = require('./calendar');
 const { migrateBirthDates, recordBirthdayMilestones } = require('./aging');
 const { Partnerships } = require('./partnerships');
@@ -81,6 +82,7 @@ class SimulationEngine {
     this.partnerships.family = this.family;
     this.marriages.family = this.family;
     this.households = new Households(this.world, this.worldId, this.calendar, this.history, this.partnerships, savedState?.households);
+    this.propertyOwnership = new PropertyOwnership(this.world, this.history, () => this.save());
     this.partnerships.households = this.households;
     this.reproduction = new Reproduction(this.world, this.calendar, this.history, this.partnerships, this.households, config.reproduction, savedState?.reproduction);
     this.reproduction.family = this.family;
@@ -526,7 +528,9 @@ class SimulationEngine {
 
   getHousingSummary(id) {
     const row=this.households?.byMember.get(id);
-    return {householdId:row?.id ?? null,householdResidenceId:row?.residenceId ?? null};
+    return {householdId:row?.id ?? null,householdResidenceId:row?.residenceId ?? null,
+      residenceOwner:row?.residenceId ? this.propertyOwnership?.displayFor(row.residenceId) ?? null : null,
+      ownedProperties:this.propertyOwnership?.ownedBy(id) ?? []};
   }
 
   getStats() {
