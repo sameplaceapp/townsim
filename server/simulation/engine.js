@@ -83,6 +83,7 @@ class SimulationEngine {
     this.marriages.family = this.family;
     this.households = new Households(this.world, this.worldId, this.calendar, this.history, this.partnerships, savedState?.households);
     this.propertyOwnership = new PropertyOwnership(this.world, this.history, () => this.save());
+    if (savedState) this.propertyOwnership.settleLegacyEstates(this.family);
     this.partnerships.households = this.households;
     this.reproduction = new Reproduction(this.world, this.calendar, this.history, this.partnerships, this.households, config.reproduction, savedState?.reproduction);
     this.reproduction.family = this.family;
