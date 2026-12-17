@@ -58,6 +58,15 @@ test('partial work and daily output survive restart without being counted twice'
  }finally{fs.rmSync(f.dir,{recursive:true,force:true});}
 });
 
+test('an eligible hungry worker can still produce when the town has no food',()=>{
+ const f=fixture(),e=f.engine;
+ try{
+  const c=work(e,'frank');c.needs.hunger=9;e.start();
+  try{f.advance(6);assert.equal(e.inventories.total('food'),1);}
+  finally{e.stop();}
+ }finally{fs.rmSync(f.dir,{recursive:true,force:true});}
+});
+
 test('daily renewable workplace limit is configurable and resets on the next day',()=>{
  const custom={...config,production:{jobs:{farmer:{resource:'food',workplace:'farm',minutesPerUnit:60,dailyLimit:1}}}};
  const f=fixture(custom),e=f.engine;
