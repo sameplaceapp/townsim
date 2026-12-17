@@ -23,6 +23,7 @@ test('daily authoritative counts, event totals and backup survive saves and head
   try {
     let now=0; const file=path.join(dir,'state.json');
     let engine=new SimulationEngine(config,null,()=>now,new StateManager(file));
+    engine.inventories.add('village:willowbrook','food',8);
     engine.tick=()=>{engine.world.tick++}; engine.moveCharacters=()=>{};
     const initial=engine.world.characters.length, buildings=Object.keys(engine.world.buildings).length;
     engine.history.record({id:'test:1',type:'conflict',description:'One',entities:[]});
@@ -46,6 +47,7 @@ test('daily authoritative counts, event totals and backup survive saves and head
     server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
     const url=`http://127.0.0.1:${server.address().port}/api/town-statistics`;
     const data=await(await fetch(url+'?limit=1')).json();
+    assert.deepEqual(data.resources,[{id:'food',name:'Food',quantity:8},{id:'wood',name:'Wood',quantity:0},{id:'stone',name:'Stone',quantity:0}]);
     assert.equal(data.population,initial-1);assert.equal(data.buildings,buildings);assert.equal(data.historyCount,3);
     assert.deepEqual(data.eventCounts,{conflict:2,community_event:1});
     assert.deepEqual(data.observations,[{day:4,population:initial-1}]);

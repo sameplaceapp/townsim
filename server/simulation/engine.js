@@ -12,6 +12,7 @@ const { WorldHistory } = require('../history/worldHistory');
 const { HistoricalEventIntegration } = require('../history/eventIntegration');
 const { randomUUID } = require('node:crypto');
 const { TownStatistics } = require('../statistics/townStatistics');
+const { Inventories } = require('../resources/inventories');
 const { Calendar } = require('./calendar');
 const { migrateBirthDates, recordBirthdayMilestones } = require('./aging');
 const { Partnerships } = require('./partnerships');
@@ -60,6 +61,7 @@ class SimulationEngine {
     this.calendar = new Calendar(this.world, config.calendar, savedState?.calendar);
     migrateBirthDates(this.world.characters, this.calendar);
     this.townStatistics = new TownStatistics(savedState?.townStatistics);
+    this.inventories = new Inventories(this.world, savedState?.inventories);
     this.history = new WorldHistory(this.world, savedState?.history);
     for(const person of this.world.deceased){
       const event=this.history.get(person.deathEventId);
@@ -553,6 +555,7 @@ class SimulationEngine {
     worldData.drama = this.dramaEngine.toJSON();
     worldData.history = this.history.toJSON();
     worldData.townStatistics = this.townStatistics.toJSON();
+    worldData.inventories = this.inventories.toJSON();
     worldData.historyIntegration = this.historyIntegration.toJSON();
     worldData.partnerships = this.partnerships.toJSON();
     worldData.marriages = this.marriages.toJSON();

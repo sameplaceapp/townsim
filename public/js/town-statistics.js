@@ -36,6 +36,8 @@ class TownStatisticsPanel {
       document.getElementById('town-stats-population').textContent=data.population;
       document.getElementById('town-stats-buildings').textContent=data.buildings;
       document.getElementById('town-stats-events').textContent=data.historyCount;
+      const resources=document.getElementById('town-stats-resources');
+      resources.replaceChildren(...data.resources.map(resource=>{const item=document.createElement('li');item.textContent=`${resource.name}: ${resource.quantity}`;return item;}));
       const categories=document.getElementById('town-stats-categories');
       const entries=Object.entries(data.eventCounts).sort((a,b)=>a[0].localeCompare(b[0]));
       categories.replaceChildren(...entries.map(([name,count])=>{const item=document.createElement('li');item.textContent=`${name.replace(/_/g,' ')}: ${count}`;return item;}));
