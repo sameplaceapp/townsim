@@ -119,7 +119,7 @@ router.get('/town-statistics', (req, res) => {
     res.json({time:{...engine.world.time}, population:engine.world.characters.length,
       buildings:Object.keys(engine.world.buildings).length,
       historyCount:engine.history.count(), eventCounts:engine.history.countsByType(),
-      resources:engine.inventories.totals(), ...population});
+      resources:engine.inventories.totals(), production:engine.production.summary(), ...population});
   } catch (err) {
     if (err instanceof TypeError) return res.status(400).json({error:'Invalid statistics query'});
     throw err;

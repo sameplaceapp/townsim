@@ -47,6 +47,7 @@ test('daily authoritative counts, event totals and backup survive saves and head
     server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
     const url=`http://127.0.0.1:${server.address().port}/api/town-statistics`;
     const data=await(await fetch(url+'?limit=1')).json();
+    assert.deepEqual(data.production,{day:5,byJob:{}});
     assert.deepEqual(data.resources,[{id:'food',name:'Food',quantity:8},{id:'wood',name:'Wood',quantity:0},{id:'stone',name:'Stone',quantity:0}]);
     assert.equal(data.population,initial-1);assert.equal(data.buildings,buildings);assert.equal(data.historyCount,3);
     assert.deepEqual(data.eventCounts,{conflict:2,community_event:1});

@@ -13,6 +13,7 @@ const { HistoricalEventIntegration } = require('../history/eventIntegration');
 const { randomUUID } = require('node:crypto');
 const { TownStatistics } = require('../statistics/townStatistics');
 const { Inventories } = require('../resources/inventories');
+const { Production } = require('../resources/production');
 const { Calendar } = require('./calendar');
 const { migrateBirthDates, recordBirthdayMilestones } = require('./aging');
 const { Partnerships } = require('./partnerships');
@@ -62,6 +63,7 @@ class SimulationEngine {
     migrateBirthDates(this.world.characters, this.calendar);
     this.townStatistics = new TownStatistics(savedState?.townStatistics);
     this.inventories = new Inventories(this.world, savedState?.inventories);
+    this.production = new Production(this.world, this.inventories, config.production, savedState?.production);
     this.history = new WorldHistory(this.world, savedState?.history);
     for(const person of this.world.deceased){
       const event=this.history.get(person.deathEventId);
@@ -267,6 +269,7 @@ class SimulationEngine {
     const adults = this.world.characters.filter(isAdult);
     const mobile = this.world.characters.filter(c => !isInfant(c));
     this.needsManager.decayAll(mobile);
+    this.production.tick(adults);
 
     // 3. Execute current actions
     for (const char of mobile) {
@@ -556,6 +559,7 @@ class SimulationEngine {
     worldData.history = this.history.toJSON();
     worldData.townStatistics = this.townStatistics.toJSON();
     worldData.inventories = this.inventories.toJSON();
+    worldData.production = this.production.toJSON();
     worldData.historyIntegration = this.historyIntegration.toJSON();
     worldData.partnerships = this.partnerships.toJSON();
     worldData.marriages = this.marriages.toJSON();

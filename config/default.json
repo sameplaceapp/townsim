@@ -36,6 +36,12 @@
     "maxBirthsPerYear": 3,
     "dailyChance": 0.015
   },
+  "production": {
+    "jobs": {
+      "farmer": { "resource": "food", "workplace": "farm", "minutesPerUnit": 60, "dailyLimit": 4 },
+      "fisherman": { "resource": "food", "workplace": "docks", "minutesPerUnit": 60, "dailyLimit": 4 }
+    }
+  },
   "llm": {
     "maxTokens": 1024,
     "temperature": 0.7,

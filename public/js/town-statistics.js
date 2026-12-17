@@ -38,6 +38,8 @@ class TownStatisticsPanel {
       document.getElementById('town-stats-events').textContent=data.historyCount;
       const resources=document.getElementById('town-stats-resources');
       resources.replaceChildren(...data.resources.map(resource=>{const item=document.createElement('li');item.textContent=`${resource.name}: ${resource.quantity}`;return item;}));
+      const produced=Object.entries(data.production.byJob).map(([job,value])=>`${job}: ${value.quantity} ${value.resource}`).join(' · ');
+      document.getElementById('town-stats-production').textContent=produced ? `Today's production — ${produced}` : 'No production recorded today.';
       const categories=document.getElementById('town-stats-categories');
       const entries=Object.entries(data.eventCounts).sort((a,b)=>a[0].localeCompare(b[0]));
       categories.replaceChildren(...entries.map(([name,count])=>{const item=document.createElement('li');item.textContent=`${name.replace(/_/g,' ')}: ${count}`;return item;}));
