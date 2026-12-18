@@ -129,6 +129,7 @@ router.get('/town-statistics', (req, res) => {
     const population = engine.townStatistics.page({limit:Number(limit), beforeDay:beforeDay === undefined ? undefined : Number(beforeDay)});
     res.json({time:{...engine.world.time}, population:engine.world.characters.length,
       buildings:Object.keys(engine.world.buildings).length,
+      housing:engine.households.housingDemand(),
       historyCount:engine.history.count(), eventCounts:engine.history.countsByType(),
       resources:engine.inventories.totals(), production:engine.production.summary(), foodEconomy:engine.foodEconomy.summary(), ...population});
   } catch (err) {

@@ -81,19 +81,23 @@ class SimulationEngine {
     this.family = new FamilyGraph(this.world, this.marriages, this.calendar);
     this.partnerships.family = this.family;
     this.marriages.family = this.family;
-    this.households = new Households(this.world, this.worldId, this.calendar, this.history, this.partnerships, savedState?.households);
+    this.households = new Households(this.world, this.worldId, this.calendar, this.history, this.partnerships,
+      savedState?.households, {capacityByType: savedState ? undefined : config.housing?.capacityByType,
+        adultAge: this.development.boundaries.adultAge});
     this.propertyOwnership = new PropertyOwnership(this.world, this.history, () => this.save());
     if (savedState) this.propertyOwnership.settleLegacyEstates(this.family);
     this.partnerships.households = this.households;
     this.reproduction = new Reproduction(this.world, this.calendar, this.history, this.partnerships, this.households, config.reproduction, savedState?.reproduction);
     this.reproduction.family = this.family;
+    this.households.pendingBirths = () => this.reproduction.pending;
     this.mortality = new Mortality(this, config.mortality);
     this.calendar.on('day', date => this.development.dayStarted(date));
     this.calendar.on('day', date => recordBirthdayMilestones(this.world.characters, this.historyIntegration, date));
     this.calendar.on('day', date => this.partnerships.prune(date.absoluteDay));
     this.calendar.on('day', date => this.marriages.prune(date.absoluteDay));
-    this.calendar.on('day', date => this.households.dayStarted(date.absoluteDay));
+    // Account for newly vacant homes before trying to deliver a pending birth.
     this.calendar.on('day', date => this.mortality.dayStarted(date));
+    this.calendar.on('day', date => this.households.dayStarted(date.absoluteDay));
     this.calendar.on('day', date => this.reproduction.dayStarted(date.absoluteDay));
     this.calendar.on('day', date => this.foodEconomy.dayStarted(date.absoluteDay));
 

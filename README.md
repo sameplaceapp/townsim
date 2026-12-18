@@ -601,6 +601,36 @@ The output identifies two established partners living in separate homes. Open `h
 
 Older versions of Willowbrook cannot preserve household records. Back up the world before upgrading or rolling back.
 
+### Housing demand and capacity
+
+Open **Stats → Housing** and use **Refresh** for a current assessment. The original 12 homes have four places each. For new worlds, change `housing.capacityByType.home` in `config/default.json`. An explicit capacity on an individual building takes precedence. The world snapshot stores each home's capacity. Older homes without a saved value retain the previous four-place default. A capacity of zero makes a home unavailable.
+
+The daily check uses active households and usable residential buildings. A spare place in an occupied home is available to that household. Another household needs a suitable vacant home of its own. Confirmed pregnancies reserve space with the gestational parent without adding to the population count. No space is reserved for hypothetical births.
+
+The village tries to keep households together. Larger groups get first choice of the smallest vacant home that fits. Former partners can return to a previous home. A vacated home can then accommodate another group. The existing six-day moving cooldown applies. An adult living with a parent does not generate a housing request just by growing up. If an overcrowded family cannot move together, one adult child may take a smaller vacancy when that alone solves the crowding. They must have been an adult for at least one simulation year, be unpartnered, have no dependent in the household and have no pending birth. Ownership, jobs and schedules stay unchanged.
+
+`engine.households.housingDemand()` and the `housing` field of `GET /api/town-statistics` return the same read-only assessment.
+
+- `totalCapacity` counts places. `occupiedCapacity` counts filled places up to each home's limit. `excessResidents` and `unhousedResidents` account for the rest of the population.
+- `vacantResidences`, `unhousedHouseholds` and `overcrowdedHouseholds` describe current assignments. `eligibleIndependentAdults` counts potential independent residents separately from actual demand.
+- `plannedMoves` counts moves possible in existing housing, including moves waiting on cooldown. `surplusUnits` counts usable homes left over after these moves. An undersized vacancy can coexist with a need for a larger home.
+- `needsHousing`, `additionalUnits` and `capacityTargets` give the estimated shortfall and minimum places per additional home. The estimate accounts for smaller homes that a larger replacement would free. `priority` is `reuse` when existing housing can help, `build` when a shortfall remains without a suitable move, or `none`. These signals never start construction.
+
+History records household moves, the start of a shortage and its recovery. Reopening Stats or reloading a world cannot trigger a move or repeat a shortage warning.
+
+For a disposable headless check, run `node scripts/housing-demo.js` in a development checkout after `npm ci`. The fixture gives Alice a one-person home and an existing pregnancy. All homes are occupied. When Dave moves in with Carol, his former home becomes available. Alice moves there and the waiting birth proceeds. Expect 13 residents, one vacant home, no additional homes needed and one shortage followed by one recovery after restart. The script removes its temporary files.
+
+For a browser check, run `node scripts/housing-demo.js --keep`. Use the printed temporary directory in these commands.
+
+```sh
+demo=/path/printed/by/the/demo
+node scripts/town-statistics-demo.js serve "$demo/shortage.json"
+# After checking the shortage, press Ctrl+C before running the next command.
+node scripts/town-statistics-demo.js serve "$demo/world.json"
+```
+
+Open `http://127.0.0.1:3017` in Chromium for each snapshot. Compare **Stats → Housing** and **History → Community**. Stop with Ctrl+C. Both files are isolated from the running village.
+
 ### Reproduction and newborn residents
 
 Established adult partners who share a home may decide to have a child. Decisions run once per simulation day, use the existing relationship and family information, and need no LLM. Marriage is not required. The simulation assigns each resident a stable reproductive role derived from their ID (rather than guessing from a name or appearance); compatible roles, age, stable relationships, individual preferences, capacity, and limits are required. Pregnancies and their due days are saved. A due birth waits if the gestational parent or suitable housing is unavailable. Births add a permanent resident with two parent IDs, household membership and a History entry; the child also appears in population counts and welcome-back summaries.
