@@ -13,6 +13,9 @@
   "calendar": {
     "daysPerYear": 12
   },
+  "housing": {
+    "capacityByType": { "home": 4 }
+  },
   "lifecycle": {
     "childAge": 3,
     "teenAge": 13,

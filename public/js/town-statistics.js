@@ -42,6 +42,7 @@ class TownStatisticsPanel {
       document.getElementById('town-stats-production').textContent=produced ? `Today's production — ${produced}` : 'No production recorded today.';
       const food=data.foodEconomy;
       document.getElementById('town-stats-food').textContent=`Food: ${food.availablePortions} open portions · ${food.served} meals served · ${food.unmet} unavailable today · ${food.transferredUnits} units moved to pantry${food.shortage ? ' · shortage' : ''}`;
+      this.renderHousing(data.housing);
       const categories=document.getElementById('town-stats-categories');
       const entries=Object.entries(data.eventCounts).sort((a,b)=>a[0].localeCompare(b[0]));
       categories.replaceChildren(...entries.map(([name,count])=>{const item=document.createElement('li');item.textContent=`${name.replace(/_/g,' ')}: ${count}`;return item;}));
@@ -52,6 +53,23 @@ class TownStatisticsPanel {
     } finally {
       if(generation===this.generation){this.older.disabled=this.nextBefore == null;this.newer.disabled=!this.previous.length;}
     }
+  }
+  renderHousing(h) {
+    document.getElementById('town-stats-housing').hidden = !h;
+    if (!h) return;
+    const count = (n, word) => `${n} ${word}${n===1?'':'s'}`;
+    document.getElementById('housing-capacity').textContent =
+      `${h.occupiedCapacity} of ${h.totalCapacity} places occupied · ${count(h.vacantResidences,'vacant home')}` +
+      (h.excessResidents ? ` · ${count(h.excessResidents,'resident')} over capacity` : '');
+    document.getElementById('housing-households').textContent =
+      `Households · ${h.unhousedHouseholds} unhoused · ${h.overcrowdedHouseholds} overcrowded`;
+    let demand = 'No additional homes needed';
+    if (h.additionalUnits === 1) demand = `1 more home needed for ${count(h.capacityTargets[0],'resident')}`;
+    if (h.additionalUnits > 1) demand = `${h.additionalUnits} more homes needed · Group sizes ${h.capacityTargets.join(', ')}`;
+    document.getElementById('housing-demand').textContent = [
+      h.plannedMoves ? `${count(h.plannedMoves,'move')} possible in existing homes` : '',
+      demand, h.pendingBirths ? `${count(h.pendingBirths,'expected birth')} included` : ''
+    ].filter(Boolean).join(' · ');
   }
   renderChart(observations) {
     this.chart.replaceChildren();
